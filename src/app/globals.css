@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* NVS brand tokens (nvs-branding skill): navy dominates, red is the accent, white gives space. */
+:root {
+  --nvs-blue: #12284c;
+  --nvs-red: #f32735;
+  --nvs-white: #ffffff;
+  --nvs-grey: #5b6577;
+  --nvs-line: #d9dee7;
+  --background: var(--nvs-white);
+  --foreground: var(--nvs-blue);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-nvs-blue: var(--nvs-blue);
+  --color-nvs-red: var(--nvs-red);
+  --color-nvs-grey: var(--nvs-grey);
+  --color-nvs-line: var(--nvs-line);
+  --font-sans: "Poppins", "Noto Kufi Arabic", Arial, sans-serif;
+  --font-arabic: "Noto Kufi Arabic", "Poppins", Arial, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+html[dir="rtl"] body {
+  font-family: var(--font-arabic);
+}
+
+/* Bilingual text that must stay Arabic and right to left inside an English page. */
+.ar {
+  direction: rtl;
+  unicode-bidi: isolate;
+  font-family: var(--font-arabic);
+}
+
+/* ---------- A4 printing ---------- */
+@page {
+  size: A4;
+  margin: 12mm 12mm 14mm 12mm;
+}
+
+.print-only {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff;
+    color: #000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  .print-page {
+    break-after: page;
+  }
+  .print-page:last-child {
+    break-after: auto;
+  }
+  table {
+    break-inside: auto;
+  }
+  tr {
+    break-inside: avoid;
+  }
+  thead {
+    display: table-header-group;
+  }
+}
+
+/* On screen, show printable pages as A4 sheets. */
+@media screen {
+  .print-page {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0 auto 8mm;
+    padding: 12mm;
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--nvs-line);
+  }
+}

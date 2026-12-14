@@ -1,0 +1,122 @@
+/**
+ * Who may do what. One table, checked on the server for every page, action and route.
+ * Roles come from the yearly role assignments (sheet Roles); a role with a building
+ * scope applies to that building only, a role without one is school-wide.
+ */
+
+export type RoleCode =
+  | "PRINCIPAL"
+  | "HEAD_SCO"
+  | "UNIT_OWNER_045"
+  | "HR_HEAD"
+  | "EXEC_SEC"
+  | "SUBSTITUTIONS"
+  | "COVER_1"
+  | "COVER_2"
+  | "COVER_3"
+  | "ATT_CHECKER"
+  | "CALL_SAMPLER"
+  | "BUS_COLLECTOR"
+  | "SAFETY_CHECKER"
+  | "REGISTRATION"
+  | "CLASSERA_ADMIN"
+  | "TIMETABLER"
+  | "DUTY_COORD"
+  | "BUILDING_SUPERVISOR"
+  | "SOCIAL_COUNSELLOR"
+  | "TEACHER"
+  | "RECEPTION";
+
+export type Action =
+  /** Add, deactivate staff and assign roles. */
+  | "staff.manage"
+  /** Read the audit log. */
+  | "audit.read"
+  /** Read a building's supervision records (reports, forms, attendance). */
+  | "building.read"
+  /** Create and change a building's supervision records. */
+  | "building.write"
+  /** Take the morning register for a building. */
+  | "attendance.take"
+  /** Read the confidential Student Follow-up Register (never exported). */
+  | "confidential.read"
+  /** Write in the confidential Student Follow-up Register. */
+  | "confidential.write";
+
+export interface RoleGrant {
+  code: RoleCode;
+  /** Building code such as "B7"; null = school-wide. */
+  buildingCode: string | null;
+}
+
+export interface Subject {
+  active: boolean;
+  roles: RoleGrant[];
+}
+
+/** Actions each role grants. Building-scoped grants apply only inside their building. */
+const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
+  PRINCIPAL: ["building.read", "staff.manage", "audit.read"],
+  HEAD_SCO: [
+    "building.read",
+    "building.write",
+    "attendance.take",
+    "confidential.read",
+    "confidential.write",
+    "staff.manage",
+    "audit.read",
+  ],
+  CLASSERA_ADMIN: ["staff.manage"],
+  BUILDING_SUPERVISOR: [
+    "building.read",
+    "building.write",
+    "attendance.take",
+    "confidential.read",
+    "confidential.write",
+  ],
+  // Cover staff act for an absent supervisor; their building comes from the cover assignment.
+  COVER_1: ["building.read", "building.write", "attendance.take"],
+  COVER_2: ["building.read", "building.write", "attendance.take"],
+  COVER_3: ["building.read", "building.write", "attendance.take"],
+  SOCIAL_COUNSELLOR: ["building.read", "confidential.read", "confidential.write"],
+  // The checks below get their own narrow screens in later steps.
+  ATT_CHECKER: [],
+  CALL_SAMPLER: [],
+  BUS_COLLECTOR: [],
+  SAFETY_CHECKER: [],
+  HR_HEAD: [],
+  UNIT_OWNER_045: [],
+  EXEC_SEC: [],
+  SUBSTITUTIONS: [],
+  REGISTRATION: [],
+  TIMETABLER: [],
+  DUTY_COORD: [],
+  TEACHER: [],
+  RECEPTION: [],
+};
+
+export const ROLE_CODES = Object.keys(ROLE_ACTIONS) as RoleCode[];
+
+export const isRoleCode = (value: string): value is RoleCode => value in ROLE_ACTIONS;
+
+/**
+ * Whether the subject may perform the action. Pass `buildingCode` for anything that
+ * belongs to one building; leave it out for school-wide actions (then only school-wide
+ * grants count).
+ */
+export function can(subject: Subject, action: Action, target: { buildingCode?: string } = {}): boolean {
+  if (!subject.active) return false;
+  return subject.roles.some((grant) => {
+    if (!ROLE_ACTIONS[grant.code]?.includes(action)) return false;
+    if (grant.buildingCode === null) return true;
+    return target.buildingCode !== undefined && target.buildingCode === grant.buildingCode;
+  });
+}
+
+/** Buildings the subject may act on for an action: "all", or a list of building codes. */
+export function buildingsFor(subject: Subject, action: Action): "all" | string[] {
+  if (!subject.active) return [];
+  const grants = subject.roles.filter((g) => ROLE_ACTIONS[g.code]?.includes(action));
+  if (grants.some((g) => g.buildingCode === null)) return "all";
+  return [...new Set(grants.map((g) => g.buildingCode as string))];
+}

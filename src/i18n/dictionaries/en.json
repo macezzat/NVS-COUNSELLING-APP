@@ -1,0 +1,81 @@
+{
+  "app": {
+    "name": "Student Counselling Office",
+    "school": "New Vision School",
+    "tagline": "Building supervision, attendance and student follow-up"
+  },
+  "nav": {
+    "switchLanguage": "العربية",
+    "printPreview": "Print preview (A4)",
+    "home": "Home",
+    "staff": "Staff and roles",
+    "signOut": "Sign out"
+  },
+  "home": {
+    "status": "Development build. No school data is loaded.",
+    "nextStep": "Next step: year setup from the Annual Setup Workbook.",
+    "welcome": "Welcome",
+    "yourRoles": "Your roles",
+    "noRoles": "You have no role in the current academic year. Please contact the Head of the Student Counselling Office.",
+    "schoolWide": "School-wide"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "intro": "Use your school Microsoft account. Only staff registered in the app can sign in.",
+    "microsoft": "Sign in with your school Microsoft account",
+    "microsoftNotSetUp": "Microsoft sign-in is not set up yet (waiting for school IT).",
+    "devTitle": "Development sign-in (invented test users)",
+    "devHint": "Shown only on a development computer. Never available on the school system.",
+    "devButton": "Sign in as",
+    "errors": {
+      "not_on_staff_list": "Your account is not on the app's staff list. Please contact the Head of the Student Counselling Office.",
+      "staff_inactive": "Your access to the app has been closed. Please contact the Head of the Student Counselling Office.",
+      "dev_failed": "Development sign-in failed. Check that the test users are seeded and DEV_LOGIN_PASSWORD is set.",
+      "unknown": "Sign-in did not complete. Please try again."
+    }
+  },
+  "notAuthorised": {
+    "title": "Not authorised",
+    "body": "Your role does not give access to this page.",
+    "back": "Back to home"
+  },
+  "staff": {
+    "title": "Staff and roles",
+    "intro": "Only staff on this list can sign in. Roles apply to the current academic year; a building limits the role to that building.",
+    "noYear": "No current academic year is set up. Roles can be assigned after the year setup.",
+    "addTitle": "Add a staff member",
+    "email": "School email",
+    "nameEn": "Name (English)",
+    "nameAr": "Name (Arabic)",
+    "add": "Add",
+    "name": "Name",
+    "status": "Status",
+    "roles": "Roles",
+    "active": "Active",
+    "inactive": "Inactive",
+    "deactivate": "Close access",
+    "reactivate": "Restore access",
+    "role": "Role",
+    "building": "Building (optional, e.g. B7)",
+    "assign": "Assign role",
+    "end": "End",
+    "saved": "Saved.",
+    "errors": {
+      "invalid": "Please check the details entered.",
+      "exists": "A staff member with this email is already on the list.",
+      "self": "You cannot close your own access."
+    }
+  },
+  "print": {
+    "title": "Sample printable form",
+    "building": "Building",
+    "date": "Date",
+    "class": "Class",
+    "students": "Students",
+    "present": "Present",
+    "absent": "Absent",
+    "late": "Late",
+    "signature": "Signature",
+    "print": "Print"
+  }
+}

@@ -1,0 +1,24 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/** Invented users from prisma/seed.ts. */
+export const USERS = {
+  head: "Test Head of Office",
+  principal: "Test Principal",
+  supervisor: "Test Supervisor B7",
+  admin: "Test App Administrator",
+  cover: "Test Cover B8",
+} as const;
+
+/**
+ * Next (cache components) keeps recently visited pages mounted but hidden, so the same
+ * element can exist twice. Tests look at the visible page only.
+ */
+export const visible = (locator: Locator) => locator.filter({ visible: true });
+export const byTestId = (page: Page, id: string) => visible(page.getByTestId(id));
+
+/** Development sign-in from the English sign-in page. */
+export async function signIn(page: Page, name: string) {
+  await page.goto("/en/sign-in");
+  await visible(page.getByRole("button", { name: `Sign in as ${name}`, exact: true })).click();
+  await expect(byTestId(page, "user-name")).toHaveText(name);
+}
