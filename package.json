@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "gen:reference": "tsx scripts/gen-reference.ts",
-    "test:rls": "vitest run --config vitest.rls.config.mts"
+    "test:rls": "vitest run --config vitest.rls.config.mts",
+    "gen:tasks": "tsx scripts/gen-tasks.ts"
   },
   "dependencies": {
     "@fontsource/noto-kufi-arabic": "^5.3.1",

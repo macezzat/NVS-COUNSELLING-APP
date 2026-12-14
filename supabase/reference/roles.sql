@@ -31,6 +31,7 @@ insert into public.role_actions (role_code, action) values
   ('PRINCIPAL', 'staff.manage'),
   ('PRINCIPAL', 'audit.read'),
   ('PRINCIPAL', 'setup.import'),
+  ('PRINCIPAL', 'control.overview'),
   ('HEAD_SCO', 'building.read'),
   ('HEAD_SCO', 'building.write'),
   ('HEAD_SCO', 'attendance.take'),
@@ -39,6 +40,8 @@ insert into public.role_actions (role_code, action) values
   ('HEAD_SCO', 'staff.manage'),
   ('HEAD_SCO', 'audit.read'),
   ('HEAD_SCO', 'setup.import'),
+  ('HEAD_SCO', 'control.overview'),
+  ('HEAD_SCO', 'cover.manage'),
   ('CLASSERA_ADMIN', 'staff.manage'),
   ('CLASSERA_ADMIN', 'setup.import'),
   ('BUILDING_SUPERVISOR', 'building.read'),
@@ -57,6 +60,7 @@ insert into public.role_actions (role_code, action) values
   ('COVER_3', 'attendance.take'),
   ('SOCIAL_COUNSELLOR', 'building.read'),
   ('SOCIAL_COUNSELLOR', 'confidential.read'),
-  ('SOCIAL_COUNSELLOR', 'confidential.write');
+  ('SOCIAL_COUNSELLOR', 'confidential.write'),
+  ('SUBSTITUTIONS', 'cover.manage');
 
 commit;

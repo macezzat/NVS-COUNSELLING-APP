@@ -13,6 +13,14 @@ export type Database = {
         Update: { admin_return?: string | null; created_at?: string; first_day?: string; id?: string; is_current?: boolean; last_day?: string; name?: string; school_days?: number | null; staff_last?: string | null; staff_return?: string; t1_end?: string | null; t1_start?: string | null; t2_end?: string | null; t2_start?: string | null; updated_at?: string; weekend_days?: number[] };
         Relationships: [];
       };
+      alert_receipts: {
+        Row: { acknowledged_at: string | null; alert_key: string; id: string; staff_id: string; viewed_at: string };
+        Insert: { acknowledged_at?: string | null; alert_key: string; id?: string; staff_id: string; viewed_at?: string };
+        Update: { acknowledged_at?: string | null; alert_key?: string; id?: string; staff_id?: string; viewed_at?: string };
+        Relationships: [
+          { foreignKeyName: "alert_receipts_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
       audit_log: {
         Row: { action: string; actor_staff_id: string | null; after: Json | null; at: string; before: Json | null; entity: string; entity_id: string | null; id: number; reason: string | null };
         Insert: { action: string; actor_staff_id?: string | null; after?: Json | null; at?: string; before?: Json | null; entity: string; entity_id?: string | null; id?: never; reason?: string | null };
@@ -101,6 +109,15 @@ export type Database = {
         Update: { active?: boolean; auth_user_id?: string | null; created_at?: string; email?: string; id?: string; name_ar?: string; name_en?: string; updated_at?: string };
         Relationships: [];
       };
+      staff_absences: {
+        Row: { academic_year_id: string; building_code: string; cover_assigned_at: string | null; cover_assignment_id: string | null; cover_staff_id: string | null; id: string; on_date: string; reason: string; recorded_at: string; recorded_by: string | null; staff_id: string };
+        Insert: { academic_year_id: string; building_code: string; cover_assigned_at?: string | null; cover_assignment_id?: string | null; cover_staff_id?: string | null; id?: string; on_date: string; reason: string; recorded_at?: string; recorded_by?: string | null; staff_id: string };
+        Update: { academic_year_id?: string; building_code?: string; cover_assigned_at?: string | null; cover_assignment_id?: string | null; cover_staff_id?: string | null; id?: string; on_date?: string; reason?: string; recorded_at?: string; recorded_by?: string | null; staff_id?: string };
+        Relationships: [
+          { foreignKeyName: "staff_absences_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "staff_absences_cover_staff_id_fkey"; columns: ["cover_staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
       targets: {
         Row: { academic_year_id: string; code: string; name_ar: string; name_en: string; value_number: number | null; value_text: string };
         Insert: { academic_year_id: string; code: string; name_ar?: string; name_en: string; value_number?: number | null; value_text: string };
@@ -109,11 +126,24 @@ export type Database = {
           { foreignKeyName: "targets_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
         ];
       };
+      task_confirmations: {
+        Row: { academic_year_id: string; building_code: string; confirmed_at: string; id: string; note: string | null; on_date: string; slot: string; staff_id: string | null; task_no: number };
+        Insert: { academic_year_id: string; building_code: string; confirmed_at?: string; id?: string; note?: string | null; on_date: string; slot?: string; staff_id?: string | null; task_no: number };
+        Update: { academic_year_id?: string; building_code?: string; confirmed_at?: string; id?: string; note?: string | null; on_date?: string; slot?: string; staff_id?: string | null; task_no?: number };
+        Relationships: [
+          { foreignKeyName: "task_confirmations_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
     };
     Views: { [_ in never]: never };
     Functions: {
       apply_year_import: { Args: { p_batch: string }; Returns: Json };
       make_year_current: { Args: { p_year: string }; Returns: undefined };
+      confirm_task: { Args: { p_building: string; p_task: number; p_slot: string; p_note?: string }; Returns: string };
+      record_absence: { Args: { p_staff: string; p_date: string; p_building: string; p_reason: string }; Returns: string };
+      assign_cover: { Args: { p_absence: string; p_cover: string }; Returns: undefined };
+      log_alert_views: { Args: { p_keys: string[] }; Returns: undefined };
+      acknowledge_alert: { Args: { p_key: string }; Returns: undefined };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

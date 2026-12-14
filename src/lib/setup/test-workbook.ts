@@ -148,3 +148,44 @@ export function inventedSheets(): Record<string, SheetRows> {
     ]),
   };
 }
+
+/**
+ * The invented workbook with a full bell table and supervisor routine, for control engine tests.
+ * `day` is made a school day: the weekend is two other weekdays and no holiday covers it.
+ */
+export function controlTestSheets(day: string): Record<string, SheetRows> {
+  const sheets = inventedSheets();
+  const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const wd = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const weekend = [(wd + 2) % 7, (wd + 3) % 7].sort().map((d) => names[d]).join(", ");
+  sheets.Year = sheets.Year.map((r) => (r[0] === "WEEKEND" ? [r[0], r[1], weekend] : r));
+  sheets.Calendar = sheets.Calendar.filter((r, i) => i < 4 || !(typeof r[0] === "string" && r[0] <= day && day <= String(r[1])));
+  const head = sheets["Bell Schedules"].slice(0, 4);
+  sheets["Bell Schedules"] = [
+    ...head,
+    ["DAY_START", "Supervisor arrives", "06:45", "06:45"],
+    ["ASM_START", "Morning assembly starts", "07:15", "07:15"],
+    ["ASM_END", "Morning assembly ends", "07:30", "07:30"],
+    ["P1_START", "Period 1 starts", "07:35", "07:35"],
+    ["P1_END", "Period 1 ends", "08:20", "08:20"],
+    ["BRK_START", "Break starts", "09:10", "10:00"],
+    ["BRK_END", "Break ends", "09:40", "10:30"],
+    ["P4_END", "Period 4 ends", "11:20", "11:20"],
+    ["P7_START", "Period 7 starts", null, "13:00"],
+    ["DIS_END", "Dismissal ends", "13:30", "14:00"],
+    ["REPORT_DEADLINE", "Daily report deadline", "14:30", "14:30"],
+  ];
+  const routineHead = sheets["Routine - Supervisors"].slice(0, 4);
+  sheets["Routine - Supervisors"] = [
+    ...routineHead,
+    ["Arrive and open the building", "الحضور وفتح المبنى", "DAY_START", 0, 5, "All", "Daily Report"],
+    ["Morning assembly", "الطابور الصباحي", "ASM_START", 0, 15, "All", "Form 2"],
+    ["Change of period 1 to 2", "تبديل الحصة 1 إلى 2", "P1_END", 0, 5, "All", "Daily Report"],
+    ["Break (Grades 1-5)", "الفسحة (الصفوف 1-5)", "BRK_START", 0, 5, "A", "Daily Report"],
+    ["Break (Grades 6-12)", "الفسحة (الصفوف 6-12)", "BRK_START", 0, 5, "B", "Daily Report"],
+    ["Change of period 4 to 5", "تبديل الحصة 4 إلى 5", "P4_END", 0, 5, "All", "Daily Report"],
+    ["Close the building", "إغلاق المبنى", "DIS_END", 0, 15, "All", "Form 1"],
+    ["Submit the Daily Report", "إرسال التقرير اليومي", "REPORT_DEADLINE", -20, 20, "All", "04.5-FRM-01"],
+  ];
+  return sheets;
+}

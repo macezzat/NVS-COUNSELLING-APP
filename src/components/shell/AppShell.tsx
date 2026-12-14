@@ -6,6 +6,7 @@ import { otherLocale } from "@/i18n/locales";
 import { signOut } from "@/lib/auth/actions";
 import { can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
+import { myAlerts } from "@/lib/control/load";
 import { LanguageSwitch } from "../LanguageSwitch";
 import { MobileMenu } from "./MobileMenu";
 import { NavLinks, type NavItem } from "./NavLinks";
@@ -20,7 +21,12 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   const name = locale === "ar" && user.nameAr ? user.nameAr : user.nameEn;
   const buildings = [...new Set(user.roles.map((r) => r.buildingCode).filter(Boolean))].join(", ");
 
+  const open = (await myAlerts(user)).filter((a) => !a.acknowledgedAt).length;
   const items: NavItem[] = [{ href: `/${locale}`, label: t.nav.home }];
+  if (user.roles.some((r) => r.buildingCode !== null) || can(user, "control.overview")) items.push({ href: `/${locale}/today`, label: t.nav.today });
+  items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open });
+  if (can(user, "control.overview")) items.push({ href: `/${locale}/control`, label: t.nav.control });
+  if (can(user, "cover.manage")) items.push({ href: `/${locale}/admin/cover`, label: t.nav.cover });
   items.push({ href: `/${locale}/year`, label: t.nav.year });
   if (can(user, "staff.manage")) items.push({ href: `/${locale}/admin/staff`, label: t.nav.staff });
   if (can(user, "setup.import")) items.push({ href: `/${locale}/admin/year-setup`, label: t.nav.yearSetup });

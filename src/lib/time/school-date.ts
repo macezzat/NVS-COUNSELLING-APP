@@ -15,3 +15,12 @@ export function schoolToday(now: Date = new Date()): Date {
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
 }
+
+/** Minutes after midnight in Bahrain for `now` (bell times are Bahrain clock times). */
+export function schoolMinutes(now: Date = new Date()): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: SCHOOL_TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .format(now)
+    .split(":")
+    .map(Number);
+  return h * 60 + m;
+}

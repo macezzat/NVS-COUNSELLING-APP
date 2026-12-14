@@ -160,3 +160,68 @@ describe("year setup (Annual Setup Workbook import)", () => {
     expect(updated ?? []).toEqual([]);
   });
 });
+
+describe("control engine (confirmations, absence and cover, alert receipts)", () => {
+  const SUBS = "substitutions@nvs-dev.test";
+  const TEACHER = "teacher@nvs-dev.test";
+  const okOrDone = (error: { message: string } | null) => error === null || error.message === "already_confirmed";
+
+  it("signed-out visitors cannot read or confirm anything", async () => {
+    const c = anon();
+    for (const table of ["task_confirmations", "staff_absences", "alert_receipts"] as const) {
+      const { data, error } = await c.from(table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+    }
+    expect((await c.rpc("confirm_task", { p_building: "B7", p_task: 17, p_slot: "" })).error).not.toBeNull();
+  });
+
+  it("a supervisor confirms only their own building, only live tasks, and never writes the table directly", async () => {
+    const c = await as(SUPERVISOR);
+    expect(okOrDone((await c.rpc("confirm_task", { p_building: "B7", p_task: 38, p_slot: "" })).error)).toBe(true);
+    expect((await c.rpc("confirm_task", { p_building: "B7", p_task: 38, p_slot: "" })).error?.message).toBe("already_confirmed");
+    expect((await c.rpc("confirm_task", { p_building: "B6", p_task: 38, p_slot: "" })).error?.message).toBe("not_authorised");
+    expect((await c.rpc("confirm_task", { p_building: "B7", p_task: 40, p_slot: "" })).error?.message).toBe("not_a_confirm_task");
+    const { data: year } = await c.from("academic_years").select("id").eq("is_current", true).single();
+    const { error } = await c.from("task_confirmations").insert({
+      academic_year_id: year!.id, on_date: "2026-09-01", building_code: "B7", task_no: 17, slot: "",
+    });
+    expect(error).not.toBeNull(); // no back-dating: only the function writes, with today's date
+  });
+
+  it("only the substitutions officer and Head of Office record absences; the cover works in that building that day only", async () => {
+    const sup = await as(SUPERVISOR);
+    const subs = await as(SUBS);
+    const { data: b6sup } = await head.from("staff").select("id").eq("email", "supervisor.b6@nvs-dev.test").single();
+    const { data: teacher } = await head.from("staff").select("id").eq("email", TEACHER).single();
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+    const args = { p_staff: b6sup!.id, p_date: today, p_building: "B6", p_reason: "RLS test" };
+    expect((await sup.rpc("record_absence", args)).error?.message).toBe("not_authorised");
+
+    const recorded = await subs.rpc("record_absence", args);
+    expect(recorded.error === null || recorded.error.message === "already_recorded").toBe(true);
+    const { data: absence } = await subs.from("staff_absences").select("id, cover_staff_id").eq("staff_id", b6sup!.id).eq("on_date", today).single();
+    if (!absence!.cover_staff_id) {
+      expect((await sup.rpc("assign_cover", { p_absence: absence!.id, p_cover: teacher!.id })).error?.message).toBe("not_authorised");
+      expect((await subs.rpc("assign_cover", { p_absence: absence!.id, p_cover: teacher!.id })).error).toBeNull();
+    }
+    const cover = await as(TEACHER);
+    expect(okOrDone((await cover.rpc("confirm_task", { p_building: "B6", p_task: 18, p_slot: "" })).error)).toBe(true);
+    expect((await cover.rpc("confirm_task", { p_building: "B7", p_task: 18, p_slot: "" })).error?.message).toBe("not_authorised");
+    expect((await sup.from("staff_absences").select("id").eq("building_code", "B6")).data ?? []).toEqual([]);
+  });
+
+  it("each person logs only their own alert views; the Head of Office reads them all", async () => {
+    const key = `2026-12-14|B7|17||L1`;
+    const sup = await as(SUPERVISOR);
+    expect((await sup.rpc("log_alert_views", { p_keys: [key] })).error).toBeNull();
+    expect((await sup.rpc("acknowledge_alert", { p_key: key })).error).toBeNull();
+    const { data: mine } = await sup.from("alert_receipts").select("alert_key, acknowledged_at").eq("alert_key", key);
+    expect(mine?.length).toBe(1);
+    expect(mine![0].acknowledged_at).not.toBeNull();
+    const teacher = await as(TEACHER);
+    expect((await teacher.from("alert_receipts").select("id").eq("alert_key", key)).data ?? []).toEqual([]);
+    expect(((await head.from("alert_receipts").select("id").eq("alert_key", key)).data ?? []).length).toBeGreaterThan(0);
+    const { data: me } = await sup.from("staff").select("id").single();
+    expect((await teacher.from("alert_receipts").insert({ staff_id: me!.id, alert_key: key })).error).not.toBeNull();
+  });
+});

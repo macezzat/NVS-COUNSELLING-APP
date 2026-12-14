@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export type NavItem = { href: string; label: string };
+export type NavItem = { href: string; label: string; count?: number };
 
 /** Side menu links on navy; the current page is shown as a lighter pill. */
 export function NavLinks({ items }: { items: NavItem[] }) {
@@ -24,6 +24,11 @@ export function NavLinks({ items }: { items: NavItem[] }) {
               }`}
             >
               {item.label}
+              {!!item.count && (
+                <span data-testid="alert-count" className="ms-2 rounded-full bg-nvs-red px-2 py-0.5 text-xs font-medium text-white">
+                  {item.count}
+                </span>
+              )}
             </Link>
           </li>
         );

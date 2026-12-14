@@ -43,7 +43,11 @@ export type Action =
   /** Write in the confidential Student Follow-up Register. */
   | "confidential.write"
   /** Import the Annual Setup Workbook and make a year the current year. */
-  | "setup.import";
+  | "setup.import"
+  /** See every building's tasks, states and alerts (control engine). */
+  | "control.overview"
+  /** Record a supervisor's absence and assign cover (task 39). */
+  | "cover.manage";
 
 export interface RoleGrant {
   code: RoleCode;
@@ -58,7 +62,7 @@ export interface Subject {
 
 /** Actions each role grants. Building-scoped grants apply only inside their building. */
 export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
-  PRINCIPAL: ["building.read", "staff.manage", "audit.read", "setup.import"],
+  PRINCIPAL: ["building.read", "staff.manage", "audit.read", "setup.import", "control.overview"],
   HEAD_SCO: [
     "building.read",
     "building.write",
@@ -68,6 +72,8 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "staff.manage",
     "audit.read",
     "setup.import",
+    "control.overview",
+    "cover.manage",
   ],
   CLASSERA_ADMIN: ["staff.manage", "setup.import"],
   BUILDING_SUPERVISOR: [
@@ -90,7 +96,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   HR_HEAD: [],
   UNIT_OWNER_045: [],
   EXEC_SEC: [],
-  SUBSTITUTIONS: [],
+  SUBSTITUTIONS: ["cover.manage"],
   REGISTRATION: [],
   TIMETABLER: [],
   DUTY_COORD: [],
