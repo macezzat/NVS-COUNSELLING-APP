@@ -22,3 +22,13 @@ export async function signIn(page: Page, name: string) {
   await visible(page.getByRole("button", { name: `Sign in as ${name}`, exact: true })).click();
   await expect(byTestId(page, "user-name")).toHaveText(name);
 }
+
+/** On phones the side menu folds into a "Menu" button; open it. Does nothing on desktop. */
+export async function openMenu(page: Page) {
+  await expect(byTestId(page, "user-name")).toBeVisible(); // page content has streamed in
+  const button = visible(page.getByRole("button", { name: "Menu", exact: true }));
+  if ((await button.count()) > 0) {
+    await button.click();
+    await expect(visible(page.getByRole("button", { name: "Close", exact: true }))).toBeVisible();
+  }
+}

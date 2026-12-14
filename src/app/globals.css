@@ -7,6 +7,7 @@
   --nvs-white: #ffffff;
   --nvs-grey: #5b6577;
   --nvs-line: #d9dee7;
+  --nvs-canvas: #f6f7f9;
   --background: var(--nvs-white);
   --foreground: var(--nvs-blue);
 }
@@ -18,6 +19,7 @@
   --color-nvs-red: var(--nvs-red);
   --color-nvs-grey: var(--nvs-grey);
   --color-nvs-line: var(--nvs-line);
+  --color-nvs-canvas: var(--nvs-canvas);
   --font-sans: "Poppins", "Noto Kufi Arabic", Arial, sans-serif;
   --font-arabic: "Noto Kufi Arabic", "Poppins", Arial, sans-serif;
 }
@@ -37,6 +39,11 @@ html[dir="rtl"] body {
   direction: rtl;
   unicode-bidi: isolate;
   font-family: var(--font-arabic);
+}
+
+/* NVS leaf corner (brand guide): the two figures of the logo mark. Same shape in both directions. */
+.rounded-leaf {
+  border-radius: 0 24px 0 24px;
 }
 
 /* ---------- A4 printing ---------- */
@@ -68,6 +75,10 @@ html[dir="rtl"] body {
   }
   .print-page:last-child {
     break-after: auto;
+  }
+  /* Signed-in layout: print the page content only, full width on white. */
+  .bg-nvs-canvas {
+    background: #fff !important;
   }
   table {
     break-inside: auto;

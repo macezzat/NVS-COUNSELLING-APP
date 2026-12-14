@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { byTestId, signIn, USERS, visible } from "./helpers";
+import { byTestId, openMenu, signIn, USERS, visible } from "./helpers";
 
 test("signed-out visitors are sent to sign-in from any page", async ({ page }) => {
   await page.goto("/en/admin/staff");
@@ -19,6 +19,8 @@ test("supervisor sees name, role and building", async ({ page }) => {
 
 test("supervisor cannot open Staff and roles", async ({ page }) => {
   await signIn(page, USERS.supervisor);
+  await openMenu(page);
+  await expect(visible(page.getByRole("link", { name: "Home" }))).toBeVisible();
   await expect(visible(page.getByRole("link", { name: "Staff and roles" }))).toHaveCount(0);
   await page.goto("/en/admin/staff");
   await expect(page).toHaveURL(/\/en\/not-authorised$/);
@@ -107,8 +109,18 @@ test("Head of Office cannot close their own access", async ({ page }) => {
 
 test("sign out ends the session", async ({ page }) => {
   await signIn(page, USERS.principal);
+  await openMenu(page);
   await visible(page.getByRole("button", { name: "Sign out" })).click();
   await expect(page).toHaveURL(/\/en\/sign-in$/);
   await page.goto("/en");
   await expect(page).toHaveURL(/\/en\/sign-in$/);
+});
+
+test("menu leads to Staff and roles and marks the current page", async ({ page }) => {
+  await signIn(page, USERS.head);
+  await openMenu(page);
+  await visible(page.getByRole("link", { name: "Staff and roles" })).click();
+  await expect(page).toHaveURL(/\/en\/admin\/staff$/);
+  await openMenu(page);
+  await expect(visible(page.getByRole("link", { name: "Staff and roles" }))).toHaveAttribute("aria-current", "page");
 });

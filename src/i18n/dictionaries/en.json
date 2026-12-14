@@ -9,7 +9,9 @@
     "printPreview": "Print preview (A4)",
     "home": "Home",
     "staff": "Staff and roles",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "menu": "Menu",
+    "closeMenu": "Close"
   },
   "home": {
     "status": "Development build. No school data is loaded.",

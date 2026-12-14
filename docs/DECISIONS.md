@@ -11,3 +11,5 @@
 | 14 Dec 2026 | Attendance: morning register by the building supervisor and per-period attendance by teachers | Principal |
 | 14 Dec 2026 | Hosting decided later; the app must run on the school's Azure or an on-site school server without changes | Principal |
 | 14 Dec 2026 | Build plan approved (docs/BUILD PLAN.md): Next.js + TypeScript, PostgreSQL (Prisma), pg-boss jobs, PWA, English/Arabic, A4 printing | Principal |
+| 14 Dec 2026 | App screen design: option C, navy side menu (moves right in Arabic, folds into a Menu button on phones) with NVS leaf-corner cards. Printed forms carry the official internal letterhead from the PDFs supplied (portrait, or A4 landscape for wide tables), used unchanged as an image. | Principal |
+| 14 Dec 2026 | Code repository published as a public GitHub repository (macezzat/NVS-COUNSELLING-APP), including the handover documents in docs/. Replaces the earlier rule that the repository stays private. Secrets and real personal data must still never be committed. | Principal |
