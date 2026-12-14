@@ -39,7 +39,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
       {/* Desktop and tablet: side menu */}
       <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-nvs-blue px-4 py-6 text-white md:flex">
         <Link href={`/${locale}`} className="mb-8 block px-2">
-          <Image src="/brand/logo-horizontal-negative.png" alt={t.app.school} width={200} height={55} priority />
+          <Image src="/brand/logo-horizontal-negative.png" alt={t.app.school} width={2421} height={372} className="h-auto w-[200px]" priority />
         </Link>
         <nav aria-label={t.nav.menu} className="flex-1">
           <NavLinks items={items} />

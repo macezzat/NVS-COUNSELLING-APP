@@ -17,7 +17,7 @@ npx playwright test -g "sign out"          # one e2e test by name
 npm run gen:reference # rewrite supabase/reference/roles.sql after changing permissions.ts or roles.ts
 ```
 
-Environment (all gitignored; template `.env.example`): `.env.development.local` holds the DEV project's `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (public values), `NEXT_PUBLIC_MICROSOFT_SIGN_IN`, `DEV_LOGIN` and `DEV_LOGIN_PASSWORD` (read by `next dev`, never by a production build; with `DEV_LOGIN=true` in production the app refuses to start). The app uses no database password, service key or certificate.
+Environment (all gitignored; template `.env.example`): `.env.production.local` holds the PILOT project's two public values for `npm run build` / `npm start`; `.env.development.local` holds the DEV project's `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (public values), `NEXT_PUBLIC_MICROSOFT_SIGN_IN`, `DEV_LOGIN` and `DEV_LOGIN_PASSWORD` (read by `next dev`, never by a production build; with `DEV_LOGIN=true` in production the app refuses to start). The app uses no database password, service key or certificate.
 
 ## Stack and code layout
 

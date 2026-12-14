@@ -25,7 +25,7 @@ async function SignInPageContent({ searchParams }: PageProps<"/[lang]/sign-in">)
   return (
     <main className="mx-auto max-w-md p-6">
       <div className="flex items-center justify-between">
-        <Image src="/brand/logo-horizontal.png" alt={t.app.school} width={200} height={55} priority />
+        <Image src="/brand/logo-horizontal.png" alt={t.app.school} width={2421} height={372} className="h-auto w-[200px]" priority />
         <LanguageSwitch label={t.nav.switchLanguage} target={otherLocale(locale)} />
       </div>
       <h1 className="mt-8 text-2xl font-medium">{t.signIn.title}</h1>
