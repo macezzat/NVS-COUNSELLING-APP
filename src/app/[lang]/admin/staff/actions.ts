@@ -1,17 +1,19 @@
 "use server";
 
-import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { hasLocale } from "@/i18n/locales";
-import { audit } from "@/lib/audit";
 import { isRoleCode } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import { normaliseEmail } from "@/lib/auth/staff-gate";
-import { db } from "@/lib/db";
+import { createClient } from "@/lib/supabase/server";
 import { addDays, schoolToday } from "@/lib/time/school-date";
+
+// Every change below is checked again by the database's access rules and written to the
+// audit log by database triggers (supabase/migrations), so it cannot happen unrecorded.
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BUILDING = /^B\d{1,2}$/;
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
 
 function read(form: FormData) {
   const raw = String(form.get("lang") ?? "en");
@@ -22,74 +24,67 @@ function read(form: FormData) {
 
 export async function addStaff(form: FormData) {
   const { lang, field, page } = read(form);
-  const actor = await requirePermission(lang, "staff.manage");
+  await requirePermission(lang, "staff.manage");
   const email = normaliseEmail(field("email"));
   const name = field("nameEn");
   if (!EMAIL.test(email) || !name) redirect(`${page}?error=invalid`);
-  if (await db.user.findUnique({ where: { email } })) redirect(`${page}?error=exists`);
 
-  // Email is the school account the IT department gave this person, so it counts as verified.
-  const user = await db.user.create({
-    data: { id: randomUUID(), email, name, nameAr: field("nameAr"), emailVerified: true, active: true },
-  });
-  await audit({ action: "create", entity: "User", entityId: user.id, userId: actor.id, after: { email, name } });
+  const supabase = await createClient();
+  const { error } = await supabase.from("staff").insert({ email, name_en: name, name_ar: field("nameAr") });
+  if (error) redirect(`${page}?error=${error.code === "23505" ? "exists" : "invalid"}`);
   redirect(`${page}?saved=1`);
 }
 
 export async function setActive(form: FormData) {
   const { lang, field, page } = read(form);
   const actor = await requirePermission(lang, "staff.manage");
-  const userId = field("userId");
+  const staffId = field("userId");
   const active = field("active") === "true";
-  if (!active && userId === actor.id) redirect(`${page}?error=self`);
+  if (!active && staffId === actor.id) redirect(`${page}?error=self`);
 
-  const before = await db.user.findUnique({ where: { id: userId }, select: { active: true } });
-  if (!before) redirect(`${page}?error=invalid`);
-  await db.user.update({ where: { id: userId }, data: { active } });
-  // Closing access ends every open session at once.
-  if (!active) await db.session.deleteMany({ where: { userId } });
-  await audit({ action: "update", entity: "User", entityId: userId, userId: actor.id, before, after: { active } });
+  // Closing access also ends the person's open sessions (database trigger).
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("staff").update({ active }).eq("id", staffId).select("id");
+  if (error) redirect(`${page}?error=${error.hint === "self" ? "self" : "invalid"}`);
+  if (!data?.length) redirect(`${page}?error=invalid`);
   redirect(`${page}?saved=1`);
 }
 
 export async function assignRole(form: FormData) {
   const { lang, field, page } = read(form);
-  const actor = await requirePermission(lang, "staff.manage");
-  const userId = field("userId");
+  await requirePermission(lang, "staff.manage");
+  const staffId = field("userId");
   const roleCode = field("roleCode");
   const buildingCode = field("buildingCode").toUpperCase() || null;
   if (!isRoleCode(roleCode) || (buildingCode !== null && !BUILDING.test(buildingCode))) {
     redirect(`${page}?error=invalid`);
   }
-  const year = await db.academicYear.findFirst({ where: { isCurrent: true } });
+  const supabase = await createClient();
+  const { data: year } = await supabase.from("academic_years").select("id").eq("is_current", true).maybeSingle();
   if (!year) redirect(`${page}?error=invalid`);
 
-  const assignment = await db.roleAssignment.create({
-    data: { userId, roleCode, buildingCode, academicYearId: year.id, startsOn: schoolToday() },
+  const { error } = await supabase.from("role_assignments").insert({
+    staff_id: staffId,
+    role_code: roleCode,
+    building_code: buildingCode,
+    academic_year_id: year.id,
+    starts_on: isoDate(schoolToday()),
   });
-  await audit({
-    action: "create",
-    entity: "RoleAssignment",
-    entityId: assignment.id,
-    userId: actor.id,
-    after: { userId, roleCode, buildingCode },
-  });
+  if (error) redirect(`${page}?error=invalid`);
   redirect(`${page}?saved=1`);
 }
 
 export async function endRole(form: FormData) {
   const { lang, field, page } = read(form);
-  const actor = await requirePermission(lang, "staff.manage");
-  const id = field("assignmentId");
+  await requirePermission(lang, "staff.manage");
   // Ends at the close of yesterday, so the role no longer applies from today.
-  const endsOn = addDays(schoolToday(), -1);
-  const assignment = await db.roleAssignment.update({ where: { id }, data: { endsOn } });
-  await audit({
-    action: "update",
-    entity: "RoleAssignment",
-    entityId: id,
-    userId: actor.id,
-    after: { endsOn: endsOn.toISOString().slice(0, 10), roleCode: assignment.roleCode },
-  });
+  const endsOn = isoDate(addDays(schoolToday(), -1));
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("role_assignments")
+    .update({ ends_on: endsOn })
+    .eq("id", field("assignmentId"))
+    .select("id");
+  if (error || !data?.length) redirect(`${page}?error=invalid`);
   redirect(`${page}?saved=1`);
 }

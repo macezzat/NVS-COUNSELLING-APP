@@ -55,7 +55,7 @@ export interface Subject {
 }
 
 /** Actions each role grants. Building-scoped grants apply only inside their building. */
-const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
+export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   PRINCIPAL: ["building.read", "staff.manage", "audit.read"],
   HEAD_SCO: [
     "building.read",

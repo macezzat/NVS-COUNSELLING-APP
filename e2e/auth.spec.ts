@@ -66,18 +66,14 @@ test("closing access signs the person out and refuses sign-in; restoring works",
     await coverCard.getByRole("button", { name: "Close access" }).click();
     await expect(coverCard).toContainText("Inactive");
 
+    // Their session is ended and the next page sends them to sign-in.
     await cover.goto("/en");
     await expect(cover).toHaveURL(/\/en\/sign-in/);
-    // Inactive staff are not offered in the development list either.
-    await expect(visible(cover.getByRole("button", { name: `Sign in as ${USERS.cover}` }))).toHaveCount(0);
-    // A direct sign-in attempt with the right password is refused (no session is created).
-    expect(process.env.DEV_LOGIN_PASSWORD, "DEV_LOGIN_PASSWORD must be set for this check").toBeTruthy();
-    const attempt = await cover.request.post("/api/auth/sign-in/email", {
-      headers: { origin: new URL(cover.url()).origin },
-      data: { email: "cover.b8@nvs-dev.test", password: process.env.DEV_LOGIN_PASSWORD },
-    });
-    expect(attempt.ok()).toBe(false);
-    await cover.goto("/en");
+    // Signing in again is refused with a clear message, and no page opens.
+    await visible(cover.getByRole("button", { name: `Sign in as ${USERS.cover}`, exact: true })).click();
+    await expect(cover).toHaveURL(/\/en\/sign-in\?error=staff_inactive$/);
+    await expect(byTestId(cover, "form-error")).toBeVisible();
+    await cover.goto("/en/admin/staff");
     await expect(cover).toHaveURL(/\/en\/sign-in/);
   } finally {
     await head.goto("/en/admin/staff");

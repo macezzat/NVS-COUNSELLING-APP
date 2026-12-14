@@ -5,35 +5,34 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```
-npm run db:start      # start the local PostgreSQL (Prisma Postgres, server "nvs-counselling"; prints DATABASE_URL); db:stop to stop
-npm run dev           # dev server, http://localhost:3000 (redirects to /en or /ar)
-npm run db:migrate    # create/apply a migration after editing prisma/schema.prisma then run db:generate (Prisma 7 does not regenerate on migrate)
-npm run db:generate   # regenerate the Prisma client into src/generated/prisma (gitignored)
-npm run db:seed       # roles, a placeholder 2026-27 year, INVENTED test staff for the dev sign-in (re-runnable)
+npm run dev           # dev server, http://localhost:3000 (redirects to /en or /ar), uses the DEV Supabase project
 npm run typecheck     # next typegen + tsc (typegen creates LayoutProps/PageProps and next/root-params types)
 npm run lint
 npm test              # Vitest unit tests (src/**/*.test.ts)
 npx vitest run src/lib/time/bell.test.ts   # one test file; add -t "name" for one test
-npm run build         # prisma generate + next build
-npm run e2e           # Playwright (e2e/), desktop and phone; starts `next dev` on port 3100, needs db:start + db:seed
+npm run test:rls      # access-rule (RLS) tests: signs in as each invented test user on the DEV project
+npm run build         # next build
+npm run e2e           # Playwright (e2e/), desktop and phone; starts `next dev` on port 3100 against the DEV project
 npx playwright test -g "sign out"          # one e2e test by name
+npm run gen:reference # rewrite supabase/reference/roles.sql after changing permissions.ts or roles.ts
 ```
 
-Environment (all gitignored; template `.env.example`): `.env` holds `DATABASE_URL`, `SHADOW_DATABASE_URL` (local Prisma Postgres runs the shadow DB on the next port), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, and the `MICROSOFT_*` values once IT supplies them. `DEV_LOGIN` and `DEV_LOGIN_PASSWORD` live only in `.env.development.local` (read by `next dev`, never by a production build); with `DEV_LOGIN=true` in production the app refuses to start. The local Prisma Postgres server ignores the database name (single database); never run `prisma migrate reset` without the user's consent.
+Environment (all gitignored; template `.env.example`): `.env.development.local` holds the DEV project's `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (public values), `NEXT_PUBLIC_MICROSOFT_SIGN_IN`, `DEV_LOGIN` and `DEV_LOGIN_PASSWORD` (read by `next dev`, never by a production build; with `DEV_LOGIN=true` in production the app refuses to start). The app uses no database password, service key or certificate.
 
 ## Stack and code layout
 
-Approved build plan: `docs/BUILD PLAN.md` (architecture, data model, screens, automations, build steps, open questions; progress at the end). Status: steps 1 (skeleton) and 2 (sign-in and access control) done.
+Approved build plan: `docs/BUILD PLAN.md` (architecture, data model, screens, automations, build steps, open questions; progress at the end). Status: steps 1 (skeleton) and 2 (sign-in and access control) done, then moved fully onto Supabase (the plan's Prisma/pg-boss architecture sections are superseded where they differ).
 
 - **Next.js 16 (App Router, `cacheComponents` on)** with React 19, TypeScript, Tailwind 4. This Next version differs from older training data: read `node_modules/next/dist/docs/` before using an API (see `AGENTS.md`). Middleware is `src/proxy.ts` (exports `proxy`).
 - **Page pattern (required by cache components / instant navigation):** a page's default export is a static shell `<Suspense fallback={<PageLoading />}><XContent /></Suspense>`; everything that reads the session, `searchParams` or the database lives in `XContent` (see `src/app/[lang]/page.tsx`). Without it the dev server logs "encountered uncached/runtime data during prerendering". Recently visited pages stay mounted but hidden, so e2e tests use the `visible()`/`byTestId()` helpers in `e2e/helpers.ts`.
-- **Sign-in and access (Better Auth 1.7, `src/lib/auth/`):** Microsoft Entra ID locked to the school tenant (enabled only when `MICROSOFT_*` are set), database sessions of 12 hours, telemetry off, Microsoft tokens stripped before storage. Only active users on the app's staff list (`User` table, `active`) may sign in: `validateUserInfo` gates Microsoft, a `session.create.before` hook gates every method. Pages call `requireUser(locale)` or `requirePermission(locale, action, { buildingCode })` from `session.ts`; all role rules are in the pure `can()` table in `permissions.ts` (a role with `buildingCode` applies to that building only; the confidential register is supervisor of the building, counsellors and HEAD_SCO only, not PRINCIPAL alone). Proxy only checks the cookie; the real check is server-side. Write audit entries with `audit()` from `src/lib/audit.ts`.
+- **Sign-in and access (Supabase Auth, `src/lib/auth/`, `src/lib/supabase/`):** Microsoft (Supabase `azure` provider, school tenant set in the Supabase dashboard; button shown when `NEXT_PUBLIC_MICROSOFT_SIGN_IN=true`) on the pilot; email + password for invented test staff on DEV only. Microsoft returns to `/api/auth/callback`. Only active staff on the app's staff list (`public.staff`) get a sign-in account: a BEFORE INSERT trigger on `auth.users` refuses others (`not_on_staff_list`). Pages call `requireUser(locale)` or `requirePermission(locale, action, { buildingCode })` from `session.ts` (signed in but not active staff goes to `/api/auth/sign-out?error=staff_inactive`); the TypeScript `can()` table in `permissions.ts` drives screens and menus (a role with `buildingCode` applies to that building only; the confidential register is supervisor of the building, counsellors and HEAD_SCO only, not PRINCIPAL alone). Proxy refreshes the session cookie and redirects signed-out visitors; the real checks are server-side and in the database. Use `createClient()` from `src/lib/supabase/server.ts` (acts as the signed-in person; it calls `io()` because Supabase reads the clock).
 - **Server actions** cannot use `next/root-params`: pages pass `lang` as a hidden form field (see `src/app/[lang]/admin/staff/actions.ts`). Calendar dates use Bahrain time via `schoolToday()` in `src/lib/time/school-date.ts`.
 - **Languages:** every page lives under `src/app/[lang]/` (`en`, `ar`). `[lang]` is a root param: server code gets the locale with `getLocale()` / strings with `getDictionary()` from `src/i18n/dictionaries.ts` (uses `next/root-params`, so not usable in Client Components, Server Actions or Route Handlers: pass strings down as props). Strings live in `src/i18n/dictionaries/en.json` and `ar.json`, which must keep the same keys. `<html dir>` is `rtl` for Arabic; use logical CSS (`text-start`, `ms-`/`me-`) not left/right. Use the `.ar` class for Arabic text inside an English page.
 - **Printing:** printed forms are bilingual whatever the screen language (English / Arabic). Wrap each A4 sheet in `.print-page`; hide controls with `.no-print` (see `src/app/globals.css`, `src/app/[lang]/print-preview/page.tsx`). Every form starts with `src/components/print/PrintHeader.tsx`, which shows the official internal letterhead (`orientation` portrait, or landscape for wide tables). The letterhead images in `public/brand/letterhead-*.png` are rendered at 300 dpi from the PDFs in `docs/spec/letterhead/` (header strip down to the rule, with pymupdf); never edit or rebuild them by hand, re-render if the school changes the letterhead.
 - **Screen layout (design option C, decided 14 Dec 2026):** every signed-in page wraps its content in `AppShell` (`src/components/shell/`): navy side menu (on the right in Arabic through the page direction), a navy top bar with a Menu button on phones. Add menu entries in `AppShell` (filtered with `can()`). Cards use `LeafCard` / `.rounded-leaf` (brand leaf corner 0 24px 0 24px) on the `bg-nvs-canvas` page colour. In e2e tests call `openMenu(page)` before using menu links or Sign out.
 - **Brand:** NVS tokens in `globals.css` (`nvs-blue` #12284C dominant, `nvs-red` #F32735 accent only), Poppins + Noto Kufi Arabic served locally via `@fontsource` (no external font calls), logos in `public/brand/` copied from the nvs-branding skill. Never redraw the logo.
-- **Database:** PostgreSQL through Prisma 7 with the `pg` driver adapter (`src/lib/db.ts`, server-only); config in `prisma.config.ts`. Stay on stable Prisma 7: npm's `latest` tag for `prisma` points at an 8.0 release candidate, so pin versions when installing. npm 11 blocks install scripts unless approved (`npm install-scripts approve <pkg>`).
+- **Supabase (database, sign-in, access rules; decision 14 Dec 2026):** projects DEV `feiluzerqzibazjuoocu` (development, tests, invented test staff in `src/lib/auth/test-staff.ts`, added with `scripts/dev-test-staff.ts`) and PILOT `tudrgzthchkaeekevvbu` (Microsoft only; e2e and RLS tests refuse it). Schema, Row Level Security, triggers in `supabase/migrations/` (source of truth; apply to DEV, test, then PILOT; no local Supabase, no Docker). **Every new table: enable RLS, explicit policies, closed to `anon`;** permission checks in SQL use `app.can(action, building)`, which reads `public.role_actions` generated from `permissions.ts` (`npm run gen:reference`; a unit test fails if they differ). The audit log is written by database triggers (staff, role assignments, sessions), never by app code. After a migration, update `src/lib/supabase/types.ts` (Supabase type generator). Invented data only until the Principal approves data location and backups (`docs/IT/Supabase database.md`).
+- **Packages:** `@supabase/ssr` and `@supabase/supabase-js` pinned to exact versions. npm 11 blocks install scripts unless approved (`npm install-scripts approve <pkg>`).
 - **Rules as pure functions:** time and rule logic go in `src/lib/` as pure, unit-tested functions with values passed in (never read times or targets from constants). Example: `src/lib/time/bell.ts` resolves "event code + offset" per schedule, with A+B buildings expanded to both schedules.
 
 ## Project documents
@@ -70,7 +69,7 @@ These come from the NVS System Conventions (year-on-year design rules) and apply
 - **Times are bell event codes plus offsets** per building schedule (A, B or A+B), never typed clock times (e.g. ASM_START, BUS_ROSTER, ATT_DEADLINE).
 - **Targets are target codes** from the Targets and Rules sheet (e.g. RATE_ABSENCE, VERIFY_MATCH), never hard-coded numbers.
 - **Every task is automated end to end** (decision 14 Dec 2026, REQUIREMENTS 9A): trigger, record, automatic check, independent cross-check, escalation, link to the assessment.
-- **Self-contained**: no dependency on Classera, Microsoft Forms, Outlook or other external software; data moves in and out as files (Excel, PDF, .ics). Microsoft 365 may be used for sign-in only, if chosen.
+- **Self-contained**: no dependency on Classera, Microsoft Forms, Outlook or other external software (Supabase is the app's own platform); data moves in and out as files (Excel, PDF, .ics). Microsoft 365 may be used for sign-in only, if chosen.
 - **Bilingual**: English first, then Arabic; Arabic right to left; formal wording, no emojis, no em dashes.
 - **Printable**: every form prints cleanly on A4 with the NVS letterhead; nothing is filled in twice.
 - Documents follow NVS naming: `[Unit]-[Type]-[No.] Title vX.Y.ext` (types PRO, MAN, FRM, PLN, REP, REC, REF).
@@ -92,7 +91,7 @@ These come from the NVS System Conventions (year-on-year design rules) and apply
 
 ## Decided in planning (14 Dec 2026, see docs/DECISIONS.md)
 
-Sign-in with school Microsoft 365 accounts (sign-in only; roles held in the app). Attendance: morning register by the supervisor and per-period attendance by teachers. Hosting decided later, so the app must run unchanged on the school's Azure or an on-site server (no host-specific services).
+Sign-in with school Microsoft 365 accounts (sign-in only; roles held in the app). Attendance: morning register by the supervisor and per-period attendance by teachers. Data, sign-in and access rules live in Supabase (replaces the earlier portability rule); where the web pages are hosted is decided later.
 
 ## Still open
 

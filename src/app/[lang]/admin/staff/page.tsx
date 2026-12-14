@@ -3,7 +3,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { AppShell } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { requirePermission } from "@/lib/auth/session";
-import { db } from "@/lib/db";
+import { createClient } from "@/lib/supabase/server";
 import { schoolToday } from "@/lib/time/school-date";
 import { addStaff, assignRole, endRole, setActive } from "./actions";
 
@@ -23,24 +23,33 @@ async function StaffPageContent({
       ? (errors[params.error] ?? errors.invalid)
       : null;
 
-  const today = schoolToday();
-  const [year, roles, staff] = await Promise.all([
-    db.academicYear.findFirst({ where: { isCurrent: true } }),
-    db.role.findMany({ orderBy: { code: "asc" } }),
-    db.user.findMany({
-      orderBy: { name: "asc" },
-      include: {
-        roleAssignments: {
-          where: {
-            academicYear: { isCurrent: true },
-            OR: [{ endsOn: null }, { endsOn: { gte: today } }],
-          },
-          include: { role: true },
-          orderBy: { roleCode: "asc" },
-        },
-      },
-    }),
+  const today = schoolToday().toISOString().slice(0, 10);
+  const supabase = await createClient();
+  const { data: year } = await supabase.from("academic_years").select("id, name").eq("is_current", true).maybeSingle();
+  const [{ data: roleRows }, { data: staffRows }] = await Promise.all([
+    supabase.from("roles").select("code, name_en, name_ar").order("code"),
+    supabase
+      .from("staff")
+      .select("id, email, name_en, name_ar, active, role_assignments(id, role_code, building_code, academic_year_id, ends_on, roles(name_en, name_ar))")
+      .order("name_en")
+      .order("role_code", { referencedTable: "role_assignments" }),
   ]);
+  const roles = (roleRows ?? []).map((r) => ({ code: r.code, nameEn: r.name_en, nameAr: r.name_ar }));
+  // Roles of the current year that have not ended.
+  const staff = (staffRows ?? []).map((s) => ({
+    id: s.id,
+    email: s.email,
+    name: s.name_en,
+    nameAr: s.name_ar,
+    active: s.active,
+    roleAssignments: s.role_assignments
+      .filter((a) => a.academic_year_id === year?.id && (a.ends_on === null || a.ends_on >= today))
+      .map((a) => ({
+        id: a.id,
+        buildingCode: a.building_code,
+        role: { nameEn: a.roles?.name_en ?? a.role_code, nameAr: a.roles?.name_ar ?? a.role_code },
+      })),
+  }));
   const roleName = (r: { nameEn: string; nameAr: string }) =>
     locale === "ar" ? r.nameAr : r.nameEn;
   const lang = <input type="hidden" name="lang" value={locale} />;

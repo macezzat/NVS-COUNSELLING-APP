@@ -1,12 +1,11 @@
 import "server-only";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
+import { createClient } from "@/lib/supabase/server";
 import { schoolToday } from "@/lib/time/school-date";
-import { auth } from "./auth";
 import { can, isRoleCode, type Action, type RoleGrant, type Subject } from "./permissions";
 
 export interface CurrentUser extends Subject {
+  /** Staff record id (public.staff). */
   id: string;
   email: string;
   nameEn: string;
@@ -14,49 +13,64 @@ export interface CurrentUser extends Subject {
   roles: (RoleGrant & { nameEn: string; nameAr: string })[];
 }
 
-/** Roles held today (Bahrain date) in the current academic year. */
-async function loadRoles(userId: string, today = schoolToday()) {
-  const assignments = await db.roleAssignment.findMany({
-    where: {
-      userId,
-      academicYear: { isCurrent: true },
-      startsOn: { lte: today },
-      OR: [{ endsOn: null }, { endsOn: { gte: today } }],
-    },
-    include: { role: true },
-    orderBy: [{ roleCode: "asc" }, { buildingCode: "asc" }],
-  });
-  return assignments
-    .filter((a) => isRoleCode(a.roleCode))
-    .map((a) => ({
-      code: a.roleCode as RoleGrant["code"],
-      buildingCode: a.buildingCode,
-      nameEn: a.role.nameEn,
-      nameAr: a.role.nameAr,
-    }));
-}
+/** Signed in, and on the staff list? `not_staff`: signed in to Supabase but not active staff. */
+export type SignInState = { kind: "none" } | { kind: "not_staff" } | { kind: "staff"; user: CurrentUser };
 
-/** The signed-in staff member, or null. Reads the session from the database every time. */
-export async function getCurrentUser(): Promise<CurrentUser | null> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return null;
-  const user = await db.user.findUnique({ where: { id: session.user.id } });
-  if (!user || !user.active) return null;
+const isoDate = (d: Date) => d.toISOString().slice(0, 10);
+
+export async function getSignInState(): Promise<SignInState> {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const authUserId = data?.claims.sub;
+  if (!authUserId) return { kind: "none" };
+
+  // The access rules show a person only their own record, and only while active.
+  const { data: staff } = await supabase
+    .from("staff")
+    .select("id, email, name_en, name_ar, active")
+    .eq("auth_user_id", authUserId)
+    .eq("active", true)
+    .maybeSingle();
+  if (!staff) return { kind: "not_staff" };
+
+  const today = isoDate(schoolToday());
+  const { data: assignments } = await supabase
+    .from("role_assignments")
+    .select("role_code, building_code, roles(name_en, name_ar), academic_years!inner(is_current)")
+    .eq("staff_id", staff.id)
+    .eq("academic_years.is_current", true)
+    .lte("starts_on", today)
+    .or(`ends_on.is.null,ends_on.gte.${today}`)
+    .order("role_code")
+    .order("building_code");
+
+  const roles = (assignments ?? [])
+    .filter((a) => isRoleCode(a.role_code))
+    .map((a) => ({
+      code: a.role_code as RoleGrant["code"],
+      buildingCode: a.building_code,
+      nameEn: a.roles?.name_en ?? a.role_code,
+      nameAr: a.roles?.name_ar ?? a.role_code,
+    }));
+
   return {
-    id: user.id,
-    email: user.email,
-    nameEn: user.name,
-    nameAr: user.nameAr,
-    active: user.active,
-    roles: await loadRoles(user.id),
+    kind: "staff",
+    user: { id: staff.id, email: staff.email, nameEn: staff.name_en, nameAr: staff.name_ar, active: true, roles },
   };
 }
 
-/** For pages: signed-in staff only, otherwise to the sign-in page. */
+/** The signed-in staff member, or null. */
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  const state = await getSignInState();
+  return state.kind === "staff" ? state.user : null;
+}
+
+/** For pages: signed-in active staff only. Others go to sign-in (closed access is signed out). */
 export async function requireUser(locale: string): Promise<CurrentUser> {
-  const user = await getCurrentUser();
-  if (!user) redirect(`/${locale}/sign-in`);
-  return user;
+  const state = await getSignInState();
+  if (state.kind === "staff") return state.user;
+  if (state.kind === "not_staff") redirect(`/api/auth/sign-out?lang=${locale}&error=staff_inactive`);
+  redirect(`/${locale}/sign-in`);
 }
 
 /** For pages and actions: the user must be allowed the action, otherwise "not authorised". */

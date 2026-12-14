@@ -1,7 +1,7 @@
 /** The school's time zone. Calendar dates (role start/end, school days) are Bahrain dates. */
 export const SCHOOL_TIME_ZONE = "Asia/Bahrain";
 
-/** Bahrain calendar date of `now`, as a Date at UTC midnight (matches Prisma @db.Date values). */
+/** Bahrain calendar date of `now`, as a Date at UTC midnight (compare as YYYY-MM-DD with database dates). */
 export function schoolToday(now: Date = new Date()): Date {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: SCHOOL_TIME_ZONE,

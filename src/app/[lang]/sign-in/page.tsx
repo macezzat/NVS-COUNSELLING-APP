@@ -7,9 +7,9 @@ import { MicrosoftSignInButton } from "@/components/MicrosoftSignInButton";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { otherLocale } from "@/i18n/locales";
 import { devSignIn } from "@/lib/auth/actions";
-import { devLogin, microsoftEnabled } from "@/lib/auth/auth";
+import { devLogin, microsoftEnabled } from "@/lib/auth/config";
 import { getCurrentUser } from "@/lib/auth/session";
-import { db } from "@/lib/db";
+import { TEST_STAFF } from "@/lib/auth/test-staff";
 
 async function SignInPageContent({ searchParams }: PageProps<"/[lang]/sign-in">) {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
@@ -19,13 +19,8 @@ async function SignInPageContent({ searchParams }: PageProps<"/[lang]/sign-in">)
   const errors = t.signIn.errors as Record<string, string>;
   const error = typeof errorCode === "string" ? (errors[errorCode] ?? errors.unknown) : null;
 
-  const testUsers = devLogin
-    ? await db.user.findMany({
-        where: { active: true, accounts: { some: { providerId: "credential" } } },
-        orderBy: { name: "asc" },
-        select: { email: true, name: true, nameAr: true },
-      })
-    : [];
+  // Development project only: the invented test staff (src/lib/auth/test-staff.ts).
+  const testUsers = devLogin ? [...TEST_STAFF].sort((a, b) => a.name.localeCompare(b.name)) : [];
 
   return (
     <main className="mx-auto max-w-md p-6">

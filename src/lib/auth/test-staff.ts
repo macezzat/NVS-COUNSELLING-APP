@@ -1,0 +1,11 @@
+/** INVENTED test staff for the development Supabase project. Reserved .test domain: never real. */
+export const TEST_STAFF: { email: string; name: string; nameAr: string; role: string; building: string | null }[] = [
+  { email: "head.office@nvs-dev.test", name: "Test Head of Office", nameAr: "رئيس المكتب (تجريبي)", role: "HEAD_SCO", building: null },
+  { email: "principal@nvs-dev.test", name: "Test Principal", nameAr: "المدير (تجريبي)", role: "PRINCIPAL", building: null },
+  { email: "supervisor.b7@nvs-dev.test", name: "Test Supervisor B7", nameAr: "مشرف المبنى 7 (تجريبي)", role: "BUILDING_SUPERVISOR", building: "B7" },
+  { email: "counsellor.b7@nvs-dev.test", name: "Test Counsellor B7", nameAr: "أخصائي المبنى 7 (تجريبي)", role: "SOCIAL_COUNSELLOR", building: "B7" },
+  { email: "teacher@nvs-dev.test", name: "Test Teacher", nameAr: "معلم (تجريبي)", role: "TEACHER", building: null },
+  { email: "app.admin@nvs-dev.test", name: "Test App Administrator", nameAr: "مسؤول التطبيق (تجريبي)", role: "CLASSERA_ADMIN", building: null },
+  // Used only by the e2e test that closes and restores access.
+  { email: "cover.b8@nvs-dev.test", name: "Test Cover B8", nameAr: "موظف تغطية 8 (تجريبي)", role: "COVER_1", building: "B8" },
+];

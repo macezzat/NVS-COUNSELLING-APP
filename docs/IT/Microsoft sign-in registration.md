@@ -8,9 +8,8 @@
 1. **App registrations > New registration**
    - Name: `NVS Counselling App`
    - Supported account types: **Accounts in this organizational directory only (single tenant)**
-   - Redirect URI, platform **Web**:
-     - `http://localhost:3000/api/auth/callback/microsoft` (testing on the Principal's development PC)
-     - The hosted address will be added later, once hosting is chosen, in the form `https://<app address>/api/auth/callback/microsoft`
+   - Redirect URI, platform **Web**: `https://tudrgzthchkaeekevvbu.supabase.co/auth/v1/callback`
+     (the app's sign-in service, Supabase; this one address works wherever the app is hosted)
 2. **API permissions** (delegated, Microsoft Graph): `openid`, `profile`, `email`, `User.Read`. No other permissions. Admin consent for the organisation is recommended so staff are not asked individually.
 3. **Certificates & secrets > New client secret**: description `NVS Counselling App`, expiry 12 or 24 months. Please note the expiry date: sign-in stops working when the secret expires, so it must be renewed before then.
 4. Optional but recommended: **Enterprise applications > NVS Counselling App > Properties**: set "Assignment required" to Yes and assign only staff who use the app (supervisors, counsellors, office staff, teachers once per-period attendance starts). The app also keeps its own staff list, so anyone not on it is refused anyway.
@@ -23,10 +22,9 @@
 | Application (client) ID | App registration > Overview |
 | Client secret **value** | Shown once when the secret is created |
 
-Please send them through a secure channel (for example a OneDrive file shared only with the Principal, deleted after use). They are stored only in the app's server settings, never in the code repository.
+Alternatively, IT enters them directly in the app's Supabase project (Authentication > Sign In / Providers > Azure), with the Principal, so the secret never leaves IT. If they are sent, use a secure channel (for example a OneDrive file shared only with the Principal, deleted after use). They are stored only in Supabase, never in the code repository or the app's settings.
 
 ## Notes for IT
 
 - Staff who leave: disabling their Microsoft account stops new sign-ins. The Head of the Student Counselling Office also closes their access in the app, which ends any open session at once.
-- Sessions last 12 hours: staff sign in once per school day.
-- Where the app will run (the school's Azure or a school server) is still to be decided; nothing in this registration depends on that choice except the extra redirect address.
+- Where the app's pages will be hosted is still to be decided; this registration does not depend on it.

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** Invented users from prisma/seed.ts. */
+/** Invented test staff (src/lib/auth/test-staff.ts) on the development Supabase project. */
 export const USERS = {
   head: "Test Head of Office",
   principal: "Test Principal",
