@@ -1,0 +1,150 @@
+import { strToU8, zipSync } from "fflate";
+import type { CellValue } from "./xlsx";
+
+/**
+ * Builds small .xlsx files for tests and for the development project, with INVENTED people
+ * only (reserved .test domain). Sheet layout follows 00-FRM-03 v0.2: title rows, headings on
+ * row 4, data from row 5.
+ */
+
+export type SheetRows = CellValue[][];
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function colName(n: number): string {
+  let s = "";
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
+
+function sheetXml(rows: SheetRows): string {
+  const body = rows
+    .map((cells, i) => {
+      const r = i + 1;
+      const cs = cells
+        .map((v, j) => {
+          const ref = `${colName(j + 1)}${r}`;
+          if (v === null || v === undefined) return "";
+          if (typeof v === "number") return `<c r="${ref}"><v>${v}</v></c>`;
+          if (typeof v === "boolean") return `<c r="${ref}" t="b"><v>${v ? 1 : 0}</v></c>`;
+          return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+        })
+        .join("");
+      return `<row r="${r}">${cs}</row>`;
+    })
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+}
+
+export function buildXlsx(sheets: Record<string, SheetRows>): Uint8Array {
+  const names = Object.keys(sheets);
+  const files: Record<string, Uint8Array> = {
+    "[Content_Types].xml": strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${names
+        .map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)
+        .join("")}</Types>`,
+    ),
+    "_rels/.rels": strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    ),
+    "xl/workbook.xml": strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names
+        .map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`)
+        .join("")}</sheets></workbook>`,
+    ),
+    "xl/_rels/workbook.xml.rels": strToU8(
+      `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${names
+        .map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`)
+        .join("")}</Relationships>`,
+    ),
+  };
+  names.forEach((n, i) => (files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(sheetXml(sheets[n]))));
+  return zipSync(files);
+}
+
+const titled = (title: string, headings: string[], rows: SheetRows): SheetRows => [[title], ["Invented test data"], [], headings, ...rows];
+
+/** An invented 2026-2027 workbook that imports with no errors. */
+export function inventedSheets(): Record<string, SheetRows> {
+  return {
+    Year: titled("Year / العام", ["Code", "Item / البند", "Value / القيمة"], [
+      ["YEAR_NAME", "Academic year", "2026-2027"],
+      ["ADMIN_RETURN", "Administration return", "2026-08-10"],
+      ["STAFF_RETURN", "All teachers return", "2026-08-16"],
+      ["FIRST_DAY", "First day for students", "2026-08-30"],
+      ["T1_START", "Term 1 start", "2026-08-30"],
+      ["T1_END", "Term 1 end", "2027-01-28"],
+      ["T2_START", "Term 2 start", "2027-02-01"],
+      ["T2_END", "Term 2 end", "2027-06-24"],
+      ["LAST_DAY", "Last day for students", "2027-06-24"],
+      ["STAFF_LAST", "Last day for staff", "2027-06-30"],
+      ["WEEKEND", "Weekend days", "Friday, Saturday"],
+      ["SCHOOL_DAYS", "School days in the year", 190],
+    ]),
+    Calendar: titled("Holidays", ["From / من", "To / إلى", "Name / الاسم", "Type / النوع", "School days lost"], [
+      ["2026-12-13", "2026-12-31", "Winter break / عطلة الشتاء", "School holiday", null],
+      ["2027-03-07", "2027-03-11", "Spring break / عطلة الربيع", "School holiday", null],
+    ]),
+    "Bell Schedules": titled("Bell", ["Event code", "Event / الحدث", "Schedule A time", "Schedule B time"], [
+      ["DAY_START", "Supervisor arrives", "06:45", "06:45"],
+      ["ASM_START", "Morning assembly starts", 0.302083333333333, 0.302083333333333],
+      ["P7_START", "Period 7 starts", null, "13:00"],
+      ["REPORT_DEADLINE", "Daily report deadline", "14:30", "14:30"],
+    ]),
+    Buildings: titled(
+      "Buildings",
+      [
+        "Building / المبنى",
+        "Grades / الصفوف",
+        "Schedule / الجدول",
+        "Bus students? / طلبة حافلات",
+        "Building supervisor / المشرفة",
+        "Social counsellor / الأخصائي",
+        "Cleaner / العاملة",
+        "Classes / عدد الصفوف",
+        "Supervisor email / بريد المشرفة",
+        "Counsellor email / بريد الأخصائي",
+      ],
+      [
+        ["Building 6", "Grades 5-6", "A+B", "Yes", "Ms. Test Six", null, "Test Cleaner Six", 2, "supervisor.b6@nvs-dev.test", null],
+        ["Building 7", "Grades 1-2", "A", "No", "Ms. Test Seven", "Ms. Test Counsellor", "Test Cleaner Seven", 1, "supervisor.b7@nvs-dev.test", "counsellor.b7@nvs-dev.test"],
+      ],
+    ),
+    Classes: titled("Classes", ["Class / الصف", "Grade / المرحلة", "Building / المبنى", "Room / القاعة", "Schedule / الجدول", "Students / الطلبة", "Class teacher / رائد الفصل"], [
+      ["5A", 5, "Building 6", "R601", "A", 20, null],
+      ["6A", 6, "Building 6", null, "B", 22, null],
+      ["1A", 1, "Building 7", null, "A", 18, "Ms. Test Teacher"],
+      ["Total / المجموع", null, null, null, null, 60, null],
+    ]),
+    Roles: titled("Roles", ["Role code", "Role / الدور", "Person this year / الشخص", "Email / البريد", "Main duties"], [
+      ["HEAD_SCO", "Head of Social Counselling Office", "Test Head of Office (acting)", "Head.Office@nvs-dev.test", "Walk-throughs"],
+      ["HR_HEAD", "Head of HR", "Test HR Head", null, "Arrival check"],
+      ["ATT_CHECKER", "Attendance checker", "Test Checker", "checker@nvs-dev.test", "Checks"],
+    ]),
+    "Targets and Rules": titled("Targets", ["Code", "Target or rule / المستهدف أو القاعدة", "Value / القيمة"], [
+      ["RATE_ABSENCE", "Absence rate target (maximum) / الحد الأعلى للغياب", 0.005],
+      ["RATE_LATE", "Lateness rate target", 0.005],
+      ["RATE_VIOLATION", "Violation rate target", 0.005],
+      ["ABS_MILESTONES", "Absence milestones (days)", "3, 5, 7"],
+      ["LATE_REPEAT", "Repeated lateness", 3],
+      ["COUNSELLOR_MIN", "Counsellor attends a referral within (minutes)", 15],
+      ["REPORT_ONTIME", "Daily reports on time", 0.95],
+      ["VERIFY_MATCH", "Verification match rate", 0.95],
+      ["SCORE_CAP", "Suggested score cap", 2],
+      ["HYGIENE_MIN", "Hygiene score average", 8],
+      ["SURVEY_MIN", "Teacher survey average", 3],
+      ["LEADERSHIP_MIN", "Classes with leadership roles", 0.9],
+      ["REVIEW_GOOD", "Evaluation: Good from", 2.75],
+      ["REVIEW_EXC", "Evaluation: Outstanding from", 3.6],
+      ["ESCALATION", "Missed report steps", "Verbal, written, final written, then HR meeting"],
+      ["WEEKLY_REVIEW", "Weekly summary review", "Saturday morning"],
+      ["REVIEW_CYCLE", "Performance review cycle", "PERFORM (HR)"],
+    ]),
+    "Routine - Supervisors": titled("Routine", ["Action", "الإجراء", "Event code", "Offset (min)", "Duration (min)", "Applies to", "Recorded in"], [
+      ["Arrive and open the building", "الحضور وفتح المبنى", "DAY_START", 0, 5, "All", "Daily Report"],
+      ["Morning assembly", "الطابور الصباحي", "ASM_START", 0, 15, "All", "Form 2"],
+      ["Change of period 6 to 7", "تبديل الحصة 6 إلى 7", "P7_START", -5, 5, "B", "Daily Report"],
+      ["Submit the Daily Report", "إرسال التقرير اليومي", "REPORT_DEADLINE", -20, 20, "All", "04.5-FRM-01"],
+    ]),
+  };
+}

@@ -104,3 +104,59 @@ describe("Head of Office", () => {
     expect((await cover.from("roles").select("code")).data ?? []).toEqual([]);
   });
 });
+
+describe("year setup (Annual Setup Workbook import)", () => {
+  const SETUP_TABLES = ["calendar_entries", "bell_events", "buildings", "classes", "targets", "routine_items"] as const;
+  const sha = "0".repeat(64);
+  const previewBatch = (c: Client) =>
+    c.from("import_batches").insert({ file_name: "rls-test.xlsx", file_sha256: sha, has_errors: true, issues: [] }).select("id").single();
+
+  it("signed-out visitors cannot read setup tables, batches or apply an import", async () => {
+    const c = anon();
+    for (const table of [...SETUP_TABLES, "import_batches"] as const) {
+      const { data, error } = await c.from(table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+    }
+    expect((await c.rpc("apply_year_import", { p_batch: crypto.randomUUID() })).error).not.toBeNull();
+  });
+
+  it("active staff read the setup tables but cannot change them", async () => {
+    const c = await as(SUPERVISOR);
+    for (const table of SETUP_TABLES) {
+      expect((await c.from(table).select("*").limit(1)).error, table).toBeNull();
+    }
+    const { data: year } = await c.from("academic_years").select("id").eq("is_current", true).single();
+    const { error } = await c.from("targets").insert({ academic_year_id: year!.id, code: "RLS_TEST", name_en: "x", value_text: "1" });
+    expect(error).not.toBeNull();
+  });
+
+  it("a supervisor cannot read or add import batches, apply one or change the current year", async () => {
+    const c = await as(SUPERVISOR);
+    expect((await c.from("import_batches").select("id").limit(1)).data ?? []).toEqual([]);
+    expect((await previewBatch(c)).error).not.toBeNull();
+    const { data: batch } = await previewBatch(head);
+    const apply = await c.rpc("apply_year_import", { p_batch: batch!.id });
+    expect(apply.error?.message).toBe("not_authorised");
+    const { data: year } = await c.from("academic_years").select("id").eq("is_current", true).single();
+    expect((await c.rpc("make_year_current", { p_year: year!.id })).error?.message).toBe("not_authorised");
+  });
+
+  it("the app data administrator and Head of Office add preview batches; one with errors cannot be applied", async () => {
+    for (const c of [await as(ADMIN), head]) {
+      const { data: batch, error } = await previewBatch(c);
+      expect(error).toBeNull();
+      expect((await c.from("import_batches").select("status").eq("id", batch!.id).single()).data?.status).toBe("preview");
+      expect((await c.rpc("apply_year_import", { p_batch: batch!.id })).error?.message).toBe("batch_has_errors");
+    }
+  });
+
+  it("a batch cannot be added as already applied, or changed afterwards", async () => {
+    const { error } = await head
+      .from("import_batches")
+      .insert({ file_name: "x.xlsx", file_sha256: sha, has_errors: false, status: "applied" });
+    expect(error).not.toBeNull();
+    const { data: batch } = await previewBatch(head);
+    const { data: updated } = await head.from("import_batches").update({ has_errors: false }).eq("id", batch!.id).select("id");
+    expect(updated ?? []).toEqual([]);
+  });
+});

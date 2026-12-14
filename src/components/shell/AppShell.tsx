@@ -21,7 +21,9 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   const buildings = [...new Set(user.roles.map((r) => r.buildingCode).filter(Boolean))].join(", ");
 
   const items: NavItem[] = [{ href: `/${locale}`, label: t.nav.home }];
+  items.push({ href: `/${locale}/year`, label: t.nav.year });
   if (can(user, "staff.manage")) items.push({ href: `/${locale}/admin/staff`, label: t.nav.staff });
+  if (can(user, "setup.import")) items.push({ href: `/${locale}/admin/year-setup`, label: t.nav.yearSetup });
   items.push({ href: `/${locale}/print-preview`, label: t.nav.printPreview });
 
   const switchClass = "rounded-full border border-white/60 px-4 py-1 text-sm text-white hover:bg-white/10";

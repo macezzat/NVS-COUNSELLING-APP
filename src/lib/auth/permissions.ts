@@ -41,7 +41,9 @@ export type Action =
   /** Read the confidential Student Follow-up Register (never exported). */
   | "confidential.read"
   /** Write in the confidential Student Follow-up Register. */
-  | "confidential.write";
+  | "confidential.write"
+  /** Import the Annual Setup Workbook and make a year the current year. */
+  | "setup.import";
 
 export interface RoleGrant {
   code: RoleCode;
@@ -56,7 +58,7 @@ export interface Subject {
 
 /** Actions each role grants. Building-scoped grants apply only inside their building. */
 export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
-  PRINCIPAL: ["building.read", "staff.manage", "audit.read"],
+  PRINCIPAL: ["building.read", "staff.manage", "audit.read", "setup.import"],
   HEAD_SCO: [
     "building.read",
     "building.write",
@@ -65,8 +67,9 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "confidential.write",
     "staff.manage",
     "audit.read",
+    "setup.import",
   ],
-  CLASSERA_ADMIN: ["staff.manage"],
+  CLASSERA_ADMIN: ["staff.manage", "setup.import"],
   BUILDING_SUPERVISOR: [
     "building.read",
     "building.write",

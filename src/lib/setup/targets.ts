@@ -1,0 +1,35 @@
+/**
+ * Target and rule codes the app reads (sheet Targets and Rules, 00-FRM-03). Values always come
+ * from the workbook; this list only says what kind of value each code must have.
+ */
+export const TARGET_KINDS = {
+  RATE_ABSENCE: "number",
+  RATE_LATE: "number",
+  RATE_VIOLATION: "number",
+  ABS_MILESTONES: "numberList",
+  LATE_REPEAT: "number",
+  COUNSELLOR_MIN: "number",
+  REPORT_ONTIME: "number",
+  VERIFY_MATCH: "number",
+  SCORE_CAP: "number",
+  HYGIENE_MIN: "number",
+  SURVEY_MIN: "number",
+  LEADERSHIP_MIN: "number",
+  REVIEW_GOOD: "number",
+  REVIEW_EXC: "number",
+  ESCALATION: "text",
+  WEEKLY_REVIEW: "text",
+  REVIEW_CYCLE: "text",
+} as const;
+
+export type TargetCode = keyof typeof TARGET_KINDS;
+
+export const isTargetCode = (code: string): code is TargetCode => Object.hasOwn(TARGET_KINDS, code);
+
+/** "3, 5, 7" -> [3, 5, 7]; null when any part is not a number. */
+export function parseNumberList(text: string): number[] | null {
+  const parts = text.split(/[,;]/).map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const values = parts.map(Number);
+  return values.every((v) => Number.isFinite(v)) ? values : null;
+}

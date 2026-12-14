@@ -8,9 +8,9 @@ export type Database = {
   public: {
     Tables: {
       academic_years: {
-        Row: { created_at: string; first_day: string; id: string; is_current: boolean; last_day: string; name: string; staff_return: string };
-        Insert: { created_at?: string; first_day: string; id?: string; is_current?: boolean; last_day: string; name: string; staff_return: string };
-        Update: { created_at?: string; first_day?: string; id?: string; is_current?: boolean; last_day?: string; name?: string; staff_return?: string };
+        Row: { admin_return: string | null; created_at: string; first_day: string; id: string; is_current: boolean; last_day: string; name: string; school_days: number | null; staff_last: string | null; staff_return: string; t1_end: string | null; t1_start: string | null; t2_end: string | null; t2_start: string | null; updated_at: string; weekend_days: number[] };
+        Insert: { admin_return?: string | null; created_at?: string; first_day: string; id?: string; is_current?: boolean; last_day: string; name: string; school_days?: number | null; staff_last?: string | null; staff_return: string; t1_end?: string | null; t1_start?: string | null; t2_end?: string | null; t2_start?: string | null; updated_at?: string; weekend_days?: number[] };
+        Update: { admin_return?: string | null; created_at?: string; first_day?: string; id?: string; is_current?: boolean; last_day?: string; name?: string; school_days?: number | null; staff_last?: string | null; staff_return?: string; t1_end?: string | null; t1_start?: string | null; t2_end?: string | null; t2_start?: string | null; updated_at?: string; weekend_days?: number[] };
         Relationships: [];
       };
       audit_log: {
@@ -19,6 +19,47 @@ export type Database = {
         Update: { action?: string; actor_staff_id?: string | null; after?: Json | null; at?: string; before?: Json | null; entity?: string; entity_id?: string | null; id?: never; reason?: string | null };
         Relationships: [
           { foreignKeyName: "audit_log_actor_staff_id_fkey"; columns: ["actor_staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      bell_events: {
+        Row: { academic_year_id: string; code: string; name_ar: string; name_en: string; time_a: string | null; time_b: string | null };
+        Insert: { academic_year_id: string; code: string; name_ar?: string; name_en: string; time_a?: string | null; time_b?: string | null };
+        Update: { academic_year_id?: string; code?: string; name_ar?: string; name_en?: string; time_a?: string | null; time_b?: string | null };
+        Relationships: [
+          { foreignKeyName: "bell_events_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
+      buildings: {
+        Row: { academic_year_id: string; cleaner_name: string | null; code: string; counsellor_name: string | null; grades: string; has_bus: boolean; name: string; schedule: string; supervisor_name: string | null };
+        Insert: { academic_year_id: string; cleaner_name?: string | null; code: string; counsellor_name?: string | null; grades?: string; has_bus: boolean; name: string; schedule: string; supervisor_name?: string | null };
+        Update: { academic_year_id?: string; cleaner_name?: string | null; code?: string; counsellor_name?: string | null; grades?: string; has_bus?: boolean; name?: string; schedule?: string; supervisor_name?: string | null };
+        Relationships: [
+          { foreignKeyName: "buildings_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
+      calendar_entries: {
+        Row: { academic_year_id: string; ends_on: string; id: string; kind: string; name_ar: string; name_en: string; no_school: boolean; starts_on: string };
+        Insert: { academic_year_id: string; ends_on: string; id?: string; kind: string; name_ar?: string; name_en: string; no_school: boolean; starts_on: string };
+        Update: { academic_year_id?: string; ends_on?: string; id?: string; kind?: string; name_ar?: string; name_en?: string; no_school?: boolean; starts_on?: string };
+        Relationships: [
+          { foreignKeyName: "calendar_entries_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
+      classes: {
+        Row: { academic_year_id: string; building_code: string; class_teacher: string | null; code: string; grade: number; id: string; room: string | null; schedule: string; students: number | null };
+        Insert: { academic_year_id: string; building_code: string; class_teacher?: string | null; code: string; grade: number; id?: string; room?: string | null; schedule: string; students?: number | null };
+        Update: { academic_year_id?: string; building_code?: string; class_teacher?: string | null; code?: string; grade?: number; id?: string; room?: string | null; schedule?: string; students?: number | null };
+        Relationships: [
+          { foreignKeyName: "classes_academic_year_id_building_code_fkey"; columns: ["academic_year_id", "building_code"]; isOneToOne: false; referencedRelation: "buildings"; referencedColumns: ["academic_year_id", "code"] },
+        ];
+      };
+      import_batches: {
+        Row: { applied_at: string | null; applied_by: string | null; created_at: string; created_by: string | null; file_name: string; file_sha256: string; has_errors: boolean; id: string; issues: Json; setup: Json | null; status: string; summary: Json | null; year_name: string | null };
+        Insert: { applied_at?: string | null; applied_by?: string | null; created_at?: string; created_by?: string | null; file_name: string; file_sha256: string; has_errors: boolean; id?: string; issues?: Json; setup?: Json | null; status?: string; summary?: Json | null; year_name?: string | null };
+        Update: { applied_at?: string | null; applied_by?: string | null; created_at?: string; created_by?: string | null; file_name?: string; file_sha256?: string; has_errors?: boolean; id?: string; issues?: Json; setup?: Json | null; status?: string; summary?: Json | null; year_name?: string | null };
+        Relationships: [
+          { foreignKeyName: "import_batches_applied_by_fkey"; columns: ["applied_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "import_batches_created_by_fkey"; columns: ["created_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
       role_actions: {
@@ -39,6 +80,15 @@ export type Database = {
           { foreignKeyName: "role_assignments_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
+      routine_items: {
+        Row: { academic_year_id: string; action_ar: string; action_en: string; applies_to: string; duration_minutes: number; event_code: string; offset_minutes: number; position: number; recorded_in: string };
+        Insert: { academic_year_id: string; action_ar?: string; action_en: string; applies_to: string; duration_minutes: number; event_code: string; offset_minutes: number; position: number; recorded_in?: string };
+        Update: { academic_year_id?: string; action_ar?: string; action_en?: string; applies_to?: string; duration_minutes?: number; event_code?: string; offset_minutes?: number; position?: number; recorded_in?: string };
+        Relationships: [
+          { foreignKeyName: "routine_items_academic_year_id_event_code_fkey"; columns: ["academic_year_id", "event_code"]; isOneToOne: false; referencedRelation: "bell_events"; referencedColumns: ["academic_year_id", "code"] },
+          { foreignKeyName: "routine_items_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
       roles: {
         Row: { code: string; name_ar: string; name_en: string };
         Insert: { code: string; name_ar: string; name_en: string };
@@ -51,9 +101,20 @@ export type Database = {
         Update: { active?: boolean; auth_user_id?: string | null; created_at?: string; email?: string; id?: string; name_ar?: string; name_en?: string; updated_at?: string };
         Relationships: [];
       };
+      targets: {
+        Row: { academic_year_id: string; code: string; name_ar: string; name_en: string; value_number: number | null; value_text: string };
+        Insert: { academic_year_id: string; code: string; name_ar?: string; name_en: string; value_number?: number | null; value_text: string };
+        Update: { academic_year_id?: string; code?: string; name_ar?: string; name_en?: string; value_number?: number | null; value_text?: string };
+        Relationships: [
+          { foreignKeyName: "targets_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      apply_year_import: { Args: { p_batch: string }; Returns: Json };
+      make_year_current: { Args: { p_year: string }; Returns: undefined };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

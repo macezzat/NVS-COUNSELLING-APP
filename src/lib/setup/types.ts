@@ -1,0 +1,119 @@
+import type { RoleCode } from "@/lib/auth/permissions";
+import type { BuildingSchedule, Schedule } from "@/lib/time/bell";
+
+/** One problem found in the workbook. Errors stop the import; warnings are shown only. */
+export interface Issue {
+  level: "error" | "warning";
+  sheet: string;
+  row?: number;
+  /** Message key in the dictionaries (setup.issues.<code>). */
+  code: string;
+  params?: Record<string, string | number>;
+}
+
+export interface YearInfo {
+  name: string;
+  adminReturn: string;
+  staffReturn: string;
+  firstDay: string;
+  t1Start: string;
+  t1End: string;
+  t2Start: string;
+  t2End: string;
+  lastDay: string;
+  staffLast: string;
+  /** 0 = Sunday ... 6 = Saturday */
+  weekendDays: number[];
+  /** As written in the workbook (checked against the app's own count). */
+  schoolDays: number | null;
+}
+
+export interface CalendarEntry {
+  from: string;
+  to: string;
+  nameEn: string;
+  nameAr: string;
+  /** As written in the workbook, e.g. "School holiday", "Public holiday". */
+  kind: string;
+  /** No school on these days (the type contains "holiday"). */
+  noSchool: boolean;
+}
+
+export interface BellEvent {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  /** "HH:MM"; null when the event does not exist in that schedule. */
+  timeA: string | null;
+  timeB: string | null;
+}
+
+export interface Building {
+  /** "B2" for "Building 2". */
+  code: string;
+  name: string;
+  grades: string;
+  schedule: BuildingSchedule;
+  hasBus: boolean;
+  supervisorName: string | null;
+  counsellorName: string | null;
+  cleanerName: string | null;
+  supervisorEmail: string | null;
+  counsellorEmail: string | null;
+}
+
+export interface SchoolClass {
+  code: string;
+  grade: number;
+  buildingCode: string;
+  room: string | null;
+  schedule: Schedule;
+  students: number | null;
+  classTeacher: string | null;
+}
+
+export interface Target {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  valueText: string;
+  valueNumber: number | null;
+}
+
+export type RoutineAppliesTo = "All" | "A" | "B" | "Bus";
+
+export interface RoutineItem {
+  order: number;
+  actionEn: string;
+  actionAr: string;
+  eventCode: string;
+  offsetMinutes: number;
+  durationMinutes: number;
+  appliesTo: RoutineAppliesTo;
+  recordedIn: string;
+}
+
+/** A person and the role they hold this year (from Roles, or Buildings for supervisors and counsellors). */
+export interface RoleHolder {
+  roleCode: RoleCode;
+  buildingCode: string | null;
+  name: string;
+  email: string;
+}
+
+export interface YearSetup {
+  year: YearInfo;
+  calendar: CalendarEntry[];
+  bells: BellEvent[];
+  buildings: Building[];
+  classes: SchoolClass[];
+  targets: Target[];
+  routine: RoutineItem[];
+  holders: RoleHolder[];
+}
+
+export interface ParseResult {
+  /** Null when errors prevented building a usable setup. */
+  setup: YearSetup | null;
+  issues: Issue[];
+}
