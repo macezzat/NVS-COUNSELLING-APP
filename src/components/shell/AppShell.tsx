@@ -28,6 +28,8 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open });
   const attendance = attendanceAccess(user);
   if (attendance.any) items.push({ href: `/${locale}/attendance`, label: t.nav.attendance });
+  if (can(user, "lessons.take")) items.push({ href: `/${locale}/lessons`, label: t.nav.lessons });
+  if (buildingsFor(user, "lessons.read").length > 0) items.push({ href: `/${locale}/lessons/building`, label: t.nav.lessonAttendance });
   if (buildingsFor(user, "attendance.take").length > 0 || (await onGateDuty(user))) items.push({ href: `/${locale}/late`, label: t.nav.late });
   if (buildingsFor(user, "contacts.read").length > 0) {
     items.push({ href: `/${locale}/calls`, label: t.nav.calls }, { href: `/${locale}/contacts`, label: t.nav.contacts }, { href: `/${locale}/followup`, label: t.nav.followup });
@@ -42,6 +44,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   if (can(user, "staff.manage")) items.push({ href: `/${locale}/admin/staff`, label: t.nav.staff });
   if (can(user, "setup.import")) items.push({ href: `/${locale}/admin/year-setup`, label: t.nav.yearSetup });
   if (can(user, "students.manage")) items.push({ href: `/${locale}/admin/students`, label: t.nav.studentImport });
+  if (can(user, "timetable.manage")) items.push({ href: `/${locale}/admin/timetable`, label: t.nav.timetable });
   items.push({ href: `/${locale}/print-preview`, label: t.nav.printPreview });
 
   const switchClass = "rounded-full border border-white/60 px-4 py-1 text-sm text-white hover:bg-white/10";

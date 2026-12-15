@@ -10,6 +10,7 @@ import {
   type AlertStep,
   type At,
   CASE_TASK,
+  CHECK_TASK,
   COMING,
   COVER_RULE,
   COVER_TASK,
@@ -51,7 +52,7 @@ export interface DayItem {
   schedule: Schedule | null;
   titleEn: string;
   titleAr: string;
-  kind: "live" | "coming" | "cover" | "case";
+  kind: "live" | "coming" | "cover" | "case" | "check";
   /** Start of the routine row (period changes, breaks); otherwise the deadline. */
   startMinutes: number;
   dueMinutes: number;
@@ -61,6 +62,8 @@ export interface DayItem {
   state: TaskState | null;
   /** The follow-up case (kind "case"). */
   case?: CaseInfo;
+  /** The student to look for, or the register to check (kind "check"). */
+  check?: DayCheck;
   /** Build step that brings the task's form (kind "coming"). */
   step?: number;
   alerts: ActiveAlert[];
@@ -87,6 +90,21 @@ export interface DayCase extends CaseInfo {
   toPrincipal: boolean;
 }
 
+/** A student about whom a lesson and the morning register disagree (task 22), on the day of the lesson. */
+export interface DayCheck {
+  id: string;
+  kind: "missing" | "register";
+  studentNo: string;
+  nameEn: string;
+  nameAr: string;
+  classCode: string;
+  period: number;
+  /** Minutes after midnight (Bahrain). */
+  openedAt: number;
+  result: string | null;
+  doneAt: number | null;
+}
+
 export interface DayInput {
   date: string;
   setup: Pick<YearSetup, "year" | "calendar" | "bells" | "routine">;
@@ -95,6 +113,9 @@ export interface DayInput {
   absence: DayAbsence | null;
   /** Follow-up cases of the building (task 24). */
   cases?: DayCase[];
+  /** Students missing from a lesson, and minutes allowed for a result (target LESSON_CHECK_MIN). */
+  checks?: DayCheck[];
+  checkMinutes?: number | null;
   /**
    * Minutes after midnight now, for this date: Infinity for a past day, -Infinity for a future day.
    */
@@ -195,6 +216,35 @@ export function caseNotices(date: string, c: DayCase, ctx: CaseContext, now: num
   return { item, day: day.date, alerts: [alert(3, ["PRINCIPAL"], ""), ...(c.kind === "long" ? [alert(2, ["HEAD_SCO"], "n")] : [])] };
 }
 
+/** "S00001_P3" (missing) or "S00001_P3R" (check the register): the check's part of an alert key. */
+export const checkSlot = (c: DayCheck) => `${c.studentNo}_P${c.period}${c.kind === "register" ? "R" : ""}`;
+
+/**
+ * A check on the list of its day. Missing: supervisor and counsellor at once, Head of Office when the
+ * minutes for a result are over; "not found in school": Head of Office and Principal at once.
+ * A register to check goes to the supervisor only.
+ */
+export function checkItem(date: string, c: DayCheck, ctx: CaseContext, limit: number | null, now: number): DayItem | null {
+  const { missed: cutOff } = caseTimes(ctx);
+  if (cutOff === null) return null;
+  const due = limit === null ? Math.max(cutOff, c.openedAt) : c.openedAt + limit;
+  const missed = Math.max(cutOff, due);
+  const state = taskState(due, missed, c.doneAt, false, now);
+  const slot = checkSlot(c);
+  const alert = (level: AlertStep["level"], to: Recipient[], atMinutes: number, tag = ""): ActiveAlert => ({
+    key: `${date}|${ctx.building.code}|${CHECK_TASK}|${slot}|L${level}${tag}`, taskNo: CHECK_TASK, slot, level, to, atMinutes,
+  });
+  const alerts: ActiveAlert[] = [];
+  if (c.doneAt === null && now >= c.openedAt) alerts.push(alert(1, c.kind === "missing" ? ["assignee", "SOCIAL_COUNSELLOR"] : ["assignee"], c.openedAt));
+  if (c.doneAt === null && c.kind === "missing" && limit !== null && now >= due) alerts.push(alert(2, ["HEAD_SCO"], due));
+  if (c.doneAt !== null && c.result === "not_found") alerts.push(alert(2, ["HEAD_SCO"], c.doneAt, "n"), alert(3, ["PRINCIPAL"], c.doneAt));
+  const t = taskInfo(CHECK_TASK);
+  return {
+    taskNo: CHECK_TASK, slot, schedule: null, titleEn: t.titleEn, titleAr: t.titleAr, kind: "check", check: c,
+    startMinutes: c.openedAt, dueMinutes: due, missedMinutes: missed, doneMinutes: c.doneAt, state, alerts,
+  };
+}
+
 const isOpen = (s: TaskState | null) => s === "due" || s === "missed";
 
 export function dayPlan(input: DayInput): DayItem[] {
@@ -271,6 +321,12 @@ export function dayPlan(input: DayInput): DayItem[] {
   // Task 24: the attendance follow-up cases.
   for (const c of input.cases ?? []) {
     const item = caseItem(date, c, input, now);
+    if (item) items.push(item);
+  }
+
+  // Task 22: students missing from a lesson.
+  for (const c of input.checks ?? []) {
+    const item = checkItem(date, c, input, input.checkMinutes ?? null, now);
     if (item) items.push(item);
   }
 

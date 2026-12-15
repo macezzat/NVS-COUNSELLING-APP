@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { clock, fill, slotLabel, splitTitle } from "@/components/control/text";
 import { caseTitle } from "@/components/followup/CaseLine";
+import { checkPath, checkTitle } from "@/components/lessons/text";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { attendanceAccess, openClasses } from "@/lib/attendance/load";
@@ -30,10 +31,12 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
   }
   const setup = (await currentSetup())?.setup;
   // The attendance alert lists each class not completed yet (matrix task 22).
-  const open = await openClasses([...new Set(alerts.filter((a) => a.taskNo === 22).map((a) => a.buildingCode))].filter((b) => attendanceAccess(user).sees(b)));
+  const open = await openClasses([...new Set(alerts.filter((a) => a.taskNo === 22 && !a.item.check).map((a) => a.buildingCode))].filter((b) => attendanceAccess(user).sees(b)));
   // The call alert lists each student still to call (task 23).
   const calls = await openCalls([...new Set(alerts.filter((a) => a.taskNo === 23).map((a) => a.buildingCode))].filter((b) => can(user, "contacts.read", { buildingCode: b })));
-  const sorted = [...alerts].sort((a, b) => Number(!!a.acknowledgedAt) - Number(!!b.acknowledgedAt) || b.level - a.level || a.atMinutes - b.atMinutes);
+  // A student nobody can find comes before every reminder.
+  const urgent = (a: (typeof alerts)[number]) => Number(a.item.check?.kind === "missing");
+  const sorted = [...alerts].sort((a, b) => Number(!!a.acknowledgedAt) - Number(!!b.acknowledgedAt) || urgent(b) - urgent(a) || b.level - a.level || a.atMinutes - b.atMinutes);
 
   return (
     <AppShell user={user}>
@@ -52,10 +55,17 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
         ) : (
           <ul className="mt-5 space-y-3" data-testid="alerts">
             {sorted.map((a) => {
-              const name = a.item.case ? t.nav.followup : splitTitle(ar ? a.item.titleAr : a.item.titleEn)[0];
+              const name = a.item.check ? t.lessons.checkTitle : a.item.case ? t.nav.followup : splitTitle(ar ? a.item.titleAr : a.item.titleEn)[0];
               const slot = setup ? slotLabel(a.item, setup, ar) : "";
+              const [href, link] = a.item.check
+                ? [checkPath(locale, a.buildingCode, a.key.slice(0, 10)), c.openChecks]
+                : a.item.case
+                  ? [`/${locale}/followup/${a.item.case.id}`, c.openCase]
+                  : a.taskNo === 23
+                    ? [`/${locale}/calls?building=${a.buildingCode}`, c.openCalls]
+                    : [`/${locale}/today?building=${a.buildingCode}`, c.view];
               return (
-                <li key={a.key} data-testid={`alert-${a.taskNo}-L${a.level}`}>
+                <li key={a.key} data-testid={a.item.check ? `alert-check-L${a.level}` : `alert-${a.taskNo}-L${a.level}`}>
                   <LeafCard accent={!a.acknowledgedAt && a.level > 1}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -68,8 +78,8 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
                         </p>
                         <p className="mt-1 text-sm text-nvs-grey">
                           {c.states[a.item.state ?? "due"]} · {fill(c.since, { time: clock(a.atMinutes) })} ·{" "}
-                          <Link className="underline" href={a.item.case ? `/${locale}/followup/${a.item.case.id}` : a.taskNo === 23 ? `/${locale}/calls?building=${a.buildingCode}` : `/${locale}/today?building=${a.buildingCode}`}>
-                            {a.item.case ? c.openCase : a.taskNo === 23 ? c.openCalls : c.view}
+                          <Link className="underline" href={href}>
+                            {link}
                           </Link>
                         </p>
                         {a.item.case && (
@@ -77,12 +87,17 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
                             {ar ? a.item.case.nameAr : a.item.case.nameEn}: {caseTitle(t.followup, a.item.case)}
                           </p>
                         )}
+                        {a.item.check && (
+                          <p className="mt-1 text-sm" data-testid="alert-check">
+                            {ar ? a.item.check.nameAr : a.item.check.nameEn}: {checkTitle(t.lessons, a.item.check)}
+                          </p>
+                        )}
                         {a.taskNo === 23 && !!calls.get(a.buildingCode)?.length && (
                           <p className="mt-1 text-sm" data-testid="to-call">
                             {c.toCall}: {calls.get(a.buildingCode)!.map((x) => `${ar ? x.nameAr : x.nameEn} (${x.classCode})`).join(ar ? "، " : ", ")}
                           </p>
                         )}
-                        {a.taskNo === 22 && open.get(a.buildingCode) && (
+                        {a.taskNo === 22 && !a.item.check && open.get(a.buildingCode) && (
                           <p className="mt-1 text-sm" data-testid="open-classes">
                             {t.attendance.notCompleted}: <bdi>{open.get(a.buildingCode)!.join(", ")}</bdi>
                           </p>

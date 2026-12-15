@@ -9,7 +9,8 @@ import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes, schoolToday } from "@/lib/time/school-date";
 import { attendanceConfirmations } from "@/lib/attendance/rules";
 import { callConfirmation, limitsFrom, reachesPrincipal } from "@/lib/followup/rules";
-import { type ActiveAlert, type DayCase, type DayItem, caseNotices, dayPlan, isTeachingDay, receives } from "./engine";
+import { lessonLimits } from "@/lib/lessons/rules";
+import { type ActiveAlert, type DayCase, type DayCheck, type DayItem, caseNotices, checkItem, dayPlan, isTeachingDay, receives } from "./engine";
 
 export const isoToday = () => schoolToday().toISOString().slice(0, 10);
 
@@ -89,13 +90,38 @@ async function loadCases(setup: YearSetup, from: string | null, kinds?: string[]
   return out;
 }
 
+/** Students about whom a lesson and the morning register disagree, as the access rules allow. */
+async function loadChecks(setup: YearSetup, filter: { date: string } | { notFoundBefore: string }): Promise<{ date: string; building: string; check: DayCheck }[]> {
+  const supabase = await createClient();
+  const rows = await allRows((a, b) => {
+    let q = supabase
+      .from("lesson_checks")
+      .select("id, kind, opened_at, result, result_at, students!inner(student_no, name_en, name_ar), lesson_registers!inner(on_date, class_code, period)")
+      .is("withdrawn_at", null);
+    q = "date" in filter ? q.eq("lesson_registers.on_date", filter.date) : q.eq("result", "not_found").gte("lesson_registers.on_date", setup.year.staffReturn).lt("lesson_registers.on_date", filter.notFoundBefore);
+    return q.order("id").range(a, b);
+  });
+  return rows.flatMap((r) => {
+    const { on_date: date, class_code: classCode, period } = r.lesson_registers;
+    const building = setup.classes.find((c) => c.code === classCode)?.buildingCode;
+    if (!building) return [];
+    const at = (iso: string) => (dayOf(iso) === date ? schoolMinutes(new Date(iso)) : 24 * 60 - 1);
+    const check: DayCheck = {
+      id: r.id, kind: r.kind as DayCheck["kind"], classCode, period,
+      studentNo: r.students.student_no, nameEn: r.students.name_en, nameAr: r.students.name_ar,
+      openedAt: at(r.opened_at), result: r.result, doneAt: r.result_at ? at(r.result_at) : null,
+    };
+    return [{ date, building, check }];
+  });
+}
+
 const monthStart = (date: string) => `${date.slice(0, 7)}-01`;
 
 /** Each building's tasks, states and alerts for a date, from the stored confirmations and absences. */
 export async function loadControlDay(setup: YearSetup, date: string, codes: string[]): Promise<BuildingDay[]> {
   if (!codes.length) return [];
   const supabase = await createClient();
-  const [{ data: confirmations }, { data: absences }, { data: progress }, { data: calls }, cases] = await Promise.all([
+  const [{ data: confirmations }, { data: absences }, { data: progress }, { data: calls }, cases, checks] = await Promise.all([
     supabase
       .from("task_confirmations")
       .select("on_date, building_code, task_no, slot, confirmed_at")
@@ -111,7 +137,9 @@ export async function loadControlDay(setup: YearSetup, date: string, codes: stri
     supabase.rpc("attendance_progress", { p_date: date }),
     supabase.rpc("call_progress", { p_date: date }),
     loadCases(setup, date),
+    loadChecks(setup, { date }),
   ]);
+  const checkMinutes = lessonLimits(setup.targets).check;
   const minutes = (iso: string) => schoolMinutes(new Date(iso));
   const today = isoToday();
   const now = schoolMinutes();
@@ -134,6 +162,8 @@ export async function loadControlDay(setup: YearSetup, date: string, codes: stri
         .map((c) => ({ taskNo: c.task_no, slot: c.slot, atMinutes: minutes(c.confirmed_at) }))
         .concat(day === date ? records(building.code) : []),
       cases: day === date ? cases.get(building.code) : undefined,
+      checks: day === date ? checks.filter((c) => c.building === building.code).map((c) => c.check) : undefined,
+      checkMinutes,
       absence: absence ? { supervisorAbsent: true, coverAssignedAt: absence.cover_assigned_at && absence.on_date === day ? minutes(absence.cover_assigned_at) : null } : null,
       now: nowFor(day, today, now),
       earlierLateArrivals,
@@ -199,6 +229,17 @@ export const myAlerts = cache(async (user: CurrentUser): Promise<MyAlert[]> => {
           if (notice.day < isoToday()) earlier.add(a.key);
           alerts.push({ ...a, buildingCode: code, item: notice.item, viewedAt: null, acknowledgedAt: null });
         }
+      }
+    }
+  }
+  // A student not found in school on an earlier day, until the Head of Office and the Principal have acknowledged it.
+  if (isTeachingDay(isoToday(), current.setup) && user.roles.some((r) => r.code === "PRINCIPAL" || r.code === "HEAD_SCO")) {
+    for (const { date, building: code, check } of await loadChecks(current.setup, { notFoundBefore: isoToday() })) {
+      const building = current.setup.buildings.find((b) => b.code === code);
+      const item = building && checkItem(date, check, { setup: current.setup, building }, null, Infinity);
+      for (const a of item?.alerts.filter((x) => receives(x, { isAssignee: false, roles: user.roles }, code)) ?? []) {
+        earlier.add(a.key);
+        alerts.push({ ...a, buildingCode: code, item: item!, viewedAt: null, acknowledgedAt: null });
       }
     }
   }

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { clock, fill, slotLabel, splitTitle, STATE_CLASS } from "@/components/control/text";
 import { caseTitle } from "@/components/followup/CaseLine";
+import { checkPath, checkTitle } from "@/components/lessons/text";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { attendanceAccess } from "@/lib/attendance/load";
@@ -105,7 +106,7 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
             ) : (
               <ol className="mt-4 space-y-2" data-testid="timeline">
                 {day.items.map((item) => {
-                  const [name, details] = item.case ? [t.nav.followup, ""] : splitTitle(ar ? item.titleAr : item.titleEn);
+                  const [name, details] = item.check ? [t.lessons.checkTitle, ""] : item.case ? [t.nav.followup, ""] : splitTitle(ar ? item.titleAr : item.titleEn);
                   const slot = slotLabel(item, current.setup, ar);
                   const id = `task-${item.taskNo}${item.slot ? `-${item.slot}` : ""}`;
                   const past = item.state === "due" && date === today && now > item.dueMinutes;
@@ -124,7 +125,11 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
                             {item.taskNo}. {name}
                             {slot && <span className="ms-2 text-sm text-nvs-grey">{slot}</span>}
                           </p>
-                          {item.case ? (
+                          {item.check ? (
+                            <p className="mt-1 text-sm">
+                              {ar ? item.check.nameAr : item.check.nameEn}: {checkTitle(t.lessons, item.check)}
+                            </p>
+                          ) : item.case ? (
                             <p className="mt-1 text-sm">
                               {ar ? item.case.nameAr : item.case.nameEn}: {caseTitle(t.followup, item.case)}
                             </p>
@@ -143,6 +148,11 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
                             </span>
                           ) : (
                             <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">{fill(c.coming, { step: item.step ?? "" })}</span>
+                          )}
+                          {item.check && can(user, "lessons.read", { buildingCode: code }) && (
+                            <Link href={checkPath(locale, code, date)} className="rounded-full border border-nvs-blue px-4 py-1.5 text-sm">
+                              {c.openChecks}
+                            </Link>
                           )}
                           {item.case && (
                             <Link href={`/${locale}/followup/${item.case.id}`} className="rounded-full border border-nvs-blue px-4 py-1.5 text-sm">

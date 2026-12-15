@@ -29,5 +29,7 @@ export const ROLE_NAMES: Record<RoleCode, { en: string; ar: string }> = {
   TEACHER: { en: "Teacher", ar: "المعلم" },
   RECEPTION: { en: "Reception", ar: "الاستقبال" },
   NURSE: { en: "School nurse", ar: "ممرض المدرسة" },
+  HOD: { en: "Head of department", ar: "رئيس القسم" },
+  VICE_PRINCIPAL: { en: "Vice Principal", ar: "نائب المدير" },
   CLINIC_HEAD: { en: "Head of the clinic", ar: "رئيس العيادة المدرسية" },
 };

@@ -17,7 +17,7 @@ export type YearRow = Database["public"]["Tables"]["academic_years"]["Row"];
  */
 export async function loadYearSetup(supabase: Client, year: YearRow, today: string): Promise<YearSetup> {
   const id = year.id;
-  const [calendar, bells, buildings, classes, targets, routine, holders, duties] = await Promise.all([
+  const [calendar, bells, buildings, classes, targets, routine, holders, duties, departments, teachers, subjects] = await Promise.all([
     supabase.from("calendar_entries").select("*").eq("academic_year_id", id).order("starts_on"),
     supabase.from("bell_events").select("*").eq("academic_year_id", id).order("time_a", { nullsFirst: false }),
     supabase.from("buildings").select("*").eq("academic_year_id", id).order("code"),
@@ -30,8 +30,15 @@ export async function loadYearSetup(supabase: Client, year: YearRow, today: stri
       .eq("academic_year_id", id)
       .or(`ends_on.is.null,ends_on.gte.${today}`),
     supabase.from("duty_assignments").select("duty, weekday, staff(email, name_en)").eq("academic_year_id", id).order("duty").order("weekday"),
+    supabase
+      .from("departments")
+      .select("code, name_en, name_ar, staff!departments_senior_staff_id_fkey(email, name_en), department_heads(grades, staff(email, name_en))")
+      .eq("academic_year_id", id)
+      .order("code"),
+    supabase.from("teachers").select("departments, timetable_name, staff(email, name_en, name_ar)").eq("academic_year_id", id),
+    supabase.from("subjects").select("*").eq("academic_year_id", id).order("code"),
   ]);
-  const fail = [calendar, bells, buildings, classes, targets, routine, holders, duties].find((r) => r.error);
+  const fail = [calendar, bells, buildings, classes, targets, routine, holders, duties, departments, teachers, subjects].find((r) => r.error);
   if (fail?.error) throw new Error(`Could not read the year setup: ${fail.error.message}`);
 
   return {
@@ -108,5 +115,24 @@ export async function loadYearSetup(supabase: Client, year: YearRow, today: stri
     duties: (duties.data ?? []).flatMap((d) =>
       d.staff ? [{ duty: d.duty as DutyCode, weekday: d.weekday, name: d.staff.name_en, email: d.staff.email }] : [],
     ),
+    // People are shown only to those who may read the staff list.
+    departments: (departments.data ?? []).map((d) => ({
+      code: d.code,
+      nameEn: d.name_en,
+      nameAr: d.name_ar,
+      seniorName: d.staff?.name_en ?? null,
+      seniorEmail: d.staff?.email ?? null,
+      heads: d.department_heads.flatMap((h) => (h.staff ? [{ name: h.staff.name_en, email: h.staff.email, grades: h.grades }] : [])),
+    })),
+    teachers: (teachers.data ?? []).flatMap((x) =>
+      x.staff ? [{ name: x.staff.name_en, nameAr: x.staff.name_ar, email: x.staff.email, departments: x.departments, timetableName: x.timetable_name }] : [],
+    ),
+    subjects: (subjects.data ?? []).map((x) => ({
+      code: x.code,
+      nameEn: x.name_en,
+      nameAr: x.name_ar,
+      departmentCode: x.department_code,
+      timetableNames: x.timetable_names,
+    })),
   };
 }

@@ -9,9 +9,10 @@ export function splitTitle(title: string): [string, string] {
 }
 
 /** The bell event a routine item belongs to, e.g. "Period 1 ends (A)". */
-export function slotLabel(item: Pick<DayItem, "slot" | "case">, setup: Pick<YearSetup, "bells">, ar: boolean): string {
+export function slotLabel(item: Pick<DayItem, "slot" | "case" | "check">, setup: Pick<YearSetup, "bells">, ar: boolean): string {
   if (!item.slot) return "";
   if (item.case) return `${item.case.studentNo} (${item.case.classCode})`;
+  if (item.check) return `${item.check.studentNo} (${item.check.classCode})`;
   const [code, schedule] = item.slot.split(":");
   const bell = setup.bells.find((b) => b.code === code);
   const name = bell ? (ar && bell.nameAr ? bell.nameAr : bell.nameEn) : code;

@@ -25,9 +25,12 @@ export interface SetupDiff {
   holders: SectionDiff;
   /** Weekly duty rotas (gate duty and others), one row per duty, weekday and person. */
   duties: SectionDiff;
+  departments: SectionDiff;
+  teachers: SectionDiff;
+  subjects: SectionDiff;
 }
 
-export const SECTIONS = ["calendar", "bells", "buildings", "classes", "targets", "routine", "holders", "duties"] as const;
+export const SECTIONS = ["calendar", "bells", "buildings", "classes", "targets", "routine", "holders", "duties", "departments", "teachers", "subjects"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** JSON with keys in sorted order: rows read back from the database (jsonb) come in another key order. */
@@ -51,6 +54,9 @@ function diffBy<T>(before: T[], after: T[], key: (row: T) => string, view: (row:
   const removed = [...old.keys()].filter((k) => !next.has(k));
   return { added, changed, removed };
 }
+
+const diffKept: typeof diffBy = (before, after, key, view) =>
+  after?.length ? diffBy(before ?? [], after, key, view) : { added: [], changed: [], removed: [] };
 
 const holderKey = (h: Pick<RoleHolder, "roleCode" | "buildingCode">) =>
   h.buildingCode ? `${h.roleCode} ${h.buildingCode}` : h.roleCode;
@@ -83,6 +89,9 @@ export function diffSetup(current: YearSetup | null, next: YearSetup): SetupDiff
     routine: [],
     holders: [],
     duties: [],
+    departments: [],
+    teachers: [],
+    subjects: [],
   };
   const yearFields = current
     ? (Object.keys(next.year) as (keyof YearSetup["year"])[]).filter(
@@ -106,6 +115,12 @@ export function diffSetup(current: YearSetup | null, next: YearSetup): SetupDiff
       (d) => `${d.duty} ${DAY_NAMES[d.weekday]}: ${d.email.toLowerCase()}`,
       () => true,
     ),
+    // A workbook without these sheets leaves the app's lists as they are.
+    departments: diffKept(c.departments, next.departments, (d) => d.code, (d) => ({
+      en: d.nameEn, ar: d.nameAr, senior: d.seniorEmail, heads: d.heads.map((h) => `${h.email} ${h.grades.join(",")}`).sort(),
+    })),
+    teachers: diffKept(c.teachers, next.teachers, (x) => x.email, (x) => ({ d: [...x.departments].sort(), t: x.timetableName })),
+    subjects: diffKept(c.subjects, next.subjects, (x) => x.code, (x) => x),
   };
 }
 

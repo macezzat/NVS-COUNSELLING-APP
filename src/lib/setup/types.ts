@@ -113,6 +113,38 @@ export interface DutyAssignment {
   email: string;
 }
 
+/** A subject department (sheet Departments, v0.5) with its heads and its senior leader (vice principal). */
+export interface Department {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  seniorName: string | null;
+  seniorEmail: string | null;
+  /** Several heads are possible, each with their grades; no grades = all grades. */
+  heads: { name: string; email: string; grades: number[] }[];
+}
+
+/** Sheet Teachers (v0.5). */
+export interface Teacher {
+  name: string;
+  nameAr: string;
+  email: string;
+  /** Department codes. */
+  departments: string[];
+  /** The name as written in the class timetable (aSc); empty = the same as `name`. */
+  timetableName: string;
+}
+
+/** Sheet Subjects (v0.5). */
+export interface SchoolSubject {
+  code: string;
+  nameEn: string;
+  nameAr: string;
+  departmentCode: string;
+  /** The subject's names in the class timetable. */
+  timetableNames: string[];
+}
+
 export interface YearSetup {
   year: YearInfo;
   calendar: CalendarEntry[];
@@ -124,6 +156,10 @@ export interface YearSetup {
   holders: RoleHolder[];
   /** Weekly duty rotas; empty when the workbook has no Duty Schedules sheet (v0.1, v0.2). */
   duties: DutyAssignment[];
+  /** Departments, teachers and subjects; empty when the workbook has no such sheets (before v0.5). */
+  departments: Department[];
+  teachers: Teacher[];
+  subjects: SchoolSubject[];
 }
 
 export interface ParseResult {

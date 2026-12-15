@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server";
 
 const MAX_WORKBOOK_BYTES = 5 * 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const KNOWN_ERRORS = ["batch_has_errors", "batch_already_applied", "batch_not_found", "no_role_in_year", "not_authorised", "class_has_students"];
+const KNOWN_ERRORS = ["batch_has_errors", "batch_already_applied", "batch_not_found", "no_role_in_year", "not_authorised", "class_has_students", "subject_in_use"];
 
 function read(form: FormData) {
   const raw = String(form.get("lang") ?? "en");

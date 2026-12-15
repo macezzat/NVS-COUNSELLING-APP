@@ -150,6 +150,9 @@ export const COVER_RULE = {
  */
 export const CASE_TASK = 24;
 
+/** Students missing from a lesson belong to the attendance check of task 22 (its cross-check: a teacher flags a mismatch). */
+export const CHECK_TASK = 22;
+
 /**
  * Daily tasks closed by forms built in later steps: shown on the timeline at their deadline,
  * marked "arrives with its form", with no alerts until then.

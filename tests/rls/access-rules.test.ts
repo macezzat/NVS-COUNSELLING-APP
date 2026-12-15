@@ -8,6 +8,7 @@ import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isTeachingDay } from "@/lib/control/engine";
 import { casesDue, limitsFrom } from "@/lib/followup/rules";
+import { checkKind } from "@/lib/lessons/rules";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
 import { datesBetween } from "@/lib/setup/school-days";
 import { buildXlsx, controlTestSheets, inventedSheets } from "@/lib/setup/test-workbook";
@@ -650,5 +651,211 @@ describe("parent contacts and follow-up cases", () => {
     const expected = casesDue(marks, limitsFrom(setup!.targets), setup!.year.t2Start).map((c) => key({ ...c, on: c.reachedOn }));
     expect(expected).toHaveLength(7); // 3, 5, 7; 4, 7, 11; 10
     expect((await cases(pupil)).map((c) => key({ ...c, on: c.reached_on })).sort()).toEqual(expected.sort());
+  });
+});
+
+describe("timetable and lesson attendance", () => {
+  const T1 = "teacher@nvs-dev.test";
+  const T2 = "teacher.two@nvs-dev.test";
+  const COUNSELLOR = "counsellor.b7@nvs-dev.test";
+  const PRINCIPAL = "principal@nvs-dev.test";
+  const READABLE = ["departments", "department_heads", "subjects", "teachers", "timetables", "timetable_lessons", "timetable_lesson_teachers"] as const;
+  const PRIVATE = ["timetable_import_batches", "lesson_group_members", "lesson_covers", "lesson_registers", "lesson_entries", "lesson_checks"] as const;
+  const bahrain = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bahrain", timeStyle: "short" }).format(new Date(ms));
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  // Period 8 runs now; its groups belong to this run, so earlier runs of the day do not matter.
+  const start = bahrain(Date.now() - 10 * 60_000);
+  const end = bahrain(Date.now() + 60 * 60_000) > start ? bahrain(Date.now() + 60 * 60_000) : "23:59";
+  const { setup } = readYearSetup(buildXlsx(controlTestSheets(today, { start, end })));
+  const RUN = Date.now().toString(36).toUpperCase();
+  const [G1, G2] = [`A${RUN}`, `B${RUN}`];
+  const lesson = (group: string) => ({ p_class: "1A", p_period: 8, p_group: group });
+  let yearId = "";
+  let one: Client; // teacher of group 1
+  let two: Client; // teacher of group 2
+  let sup: Client;
+  const pupil: Record<"missing" | "away" | "late" | "other", string> = { missing: "", away: "", late: "", other: "" };
+
+  const morning = (student: string, status: string) =>
+    head.rpc("save_register", { p_class: "1A", p_date: today, p_entries: [{ student, status, reason: "" }], p_complete: true, p_change_reason: "RLS test" });
+  const save = (c: Client, group: string, entries: object[] = [], reason: string | null = null) =>
+    c.rpc("save_lesson", { ...lesson(group), p_entries: entries as Json, p_reason: reason });
+  const checks = async (student: string) =>
+    (await head.from("lesson_checks").select("id, kind, result, withdrawn_at").eq("student_id", student).order("opened_at")).data!;
+
+  beforeAll(async () => {
+    const { data: batch } = await head
+      .from("import_batches")
+      .insert({ file_name: "rls-lessons.xlsx", file_sha256: "0".repeat(64), year_name: setup!.year.name, has_errors: false, issues: [], setup: JSON.parse(JSON.stringify(setup)) })
+      .select("id")
+      .single();
+    expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error).toBeNull();
+    yearId = (await head.from("academic_years").select("id").eq("is_current", true).single()).data!.id;
+    const registration = await as("registration@nvs-dev.test");
+    for (const name of Object.keys(pupil) as (keyof typeof pupil)[]) {
+      const { data: no, error } = await registration.rpc("save_student", {
+        p_student_no: null,
+        p_data: { nameEn: `RLS Lesson ${name} ${RUN}`, nameAr: "طالب اختبار الحصص", classCode: "1A", bus: false, status: "enrolled", guardians: [] },
+      });
+      expect(error).toBeNull();
+      pupil[name] = (await head.from("students").select("id").eq("student_no", no as string).single()).data!.id;
+    }
+    one = await as(T1);
+    two = await as(T2);
+    sup = await as(SUPERVISOR);
+  });
+
+  const upload = (c: Client, over: object = {}) =>
+    c.from("timetable_import_batches").insert({
+      academic_year_id: yearId, file_name: "rls.xlsx", file_sha256: "0".repeat(64), source: "workbook", valid_from: today, has_errors: false, issues: [],
+      data: [
+        { classCode: "1A", weekday, period: 8, group: G1, subjectCode: "BIO", room: null, teachers: [T1] },
+        { classCode: "1A", weekday, period: 8, group: G2, subjectCode: "CHEM", room: "R2", teachers: [T2] },
+        { classCode: "5A", weekday, period: 8, group: "", subjectCode: "MATH", room: null, teachers: [] },
+      ],
+      ...over,
+    }).select("id").single();
+
+  it("only timetable managers upload and apply; a file with errors cannot be applied", async () => {
+    for (const email of [T1, SUPERVISOR, "reception@nvs-dev.test"]) {
+      const c = await as(email);
+      expect((await upload(c)).error, email).not.toBeNull();
+      expect((await c.from("timetable_import_batches").select("id").limit(1)).data ?? [], email).toEqual([]);
+      expect((await c.rpc("teacher_directory")).error?.message, email).toBe("not_authorised");
+    }
+    const wrong = await upload(head, { has_errors: true, data: null });
+    expect((await head.rpc("apply_timetable", { p_batch: wrong.data!.id })).error?.message).toBe("batch_has_errors");
+    const { data, error } = await upload(head);
+    expect(error).toBeNull();
+    expect((await sup.rpc("apply_timetable", { p_batch: data!.id })).error?.message).toBe("not_authorised");
+    const applied = await head.rpc("apply_timetable", { p_batch: data!.id });
+    expect(applied.error).toBeNull();
+    expect(applied.data).toMatchObject({ lessons: 3, classes: 2, teachers: 2 });
+    expect((await head.rpc("apply_timetable", { p_batch: data!.id })).error?.message).toBe("batch_already_applied");
+  });
+
+  it("signed-out visitors read nothing; nobody writes a table directly", async () => {
+    for (const table of [...READABLE, ...PRIVATE]) {
+      const { data, error } = await anon().from(table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+    }
+    expect((await anon().rpc("lessons_on", { p_date: today })).error).not.toBeNull();
+    expect((await anon().rpc("save_lesson", { ...lesson(G1), p_entries: [], p_reason: null })).error).not.toBeNull();
+    const row = { academic_year_id: yearId, on_date: today, class_code: "1A", period: 8, group_code: G1, subject_code: "BIO" };
+    expect((await one.from("lesson_registers").insert(row as never)).error).not.toBeNull();
+    expect((await head.from("lesson_registers").insert(row as never)).error).not.toBeNull();
+    expect((await one.from("timetables").insert({ academic_year_id: yearId, valid_from: today, source: "asc", file_name: "x" } as never)).error).not.toBeNull();
+  });
+
+  it("the teacher chooses the group once; a student moves between parallel groups", async () => {
+    expect((await save(one, G1)).error?.message).toBe("group_empty");
+    expect((await two.rpc("save_lesson_group", { ...lesson(G1), p_students: [pupil.other] })).error?.message).toBe("not_authorised");
+    expect((await one.rpc("save_lesson_group", { ...lesson(G1), p_students: [] })).error?.message).toBe("group_empty");
+    expect((await one.rpc("save_lesson_group", { ...lesson(G1), p_students: Object.values(pupil) })).error).toBeNull();
+    expect((await two.rpc("save_lesson_group", { ...lesson(G2), p_students: [pupil.other] })).error).toBeNull();
+    const { data } = await one.rpc("lesson_roster", { p_date: today, ...lesson(G1) });
+    const of = (id: string) => data!.find((r) => r.student_id === id)!;
+    expect([of(pupil.late).in_group, of(pupil.other).in_group, of(pupil.other).other_group]).toEqual([true, false, G2]);
+    // Names and marks only.
+    expect(Object.keys(data![0]).filter((k) => /phone|guardian|document/.test(k))).toEqual([]);
+  });
+
+  it("a teacher sees and records only their own lessons", async () => {
+    const { data } = await one.rpc("lessons_on", { p_date: today });
+    const mine = data!.filter((l) => l.class_code === "1A");
+    expect(mine.map((l) => [l.group_code, l.mine, l.visible])).toEqual([[G1, true, true], [G2, false, false]]);
+    expect((await one.rpc("lesson_roster", { p_date: today, ...lesson(G2) })).error?.message).toBe("not_authorised");
+    expect((await save(one, G2)).error?.message).toBe("not_authorised");
+    expect((await save(sup, G1)).error?.message).toBe("not_authorised"); // reads, does not record
+    expect((await save(head, G1)).error?.message).toBe("not_authorised");
+    expect((await sup.rpc("lesson_roster", { p_date: today, ...lesson(G1) })).error).toBeNull();
+    expect((await sup.rpc("lesson_roster", { p_date: today, p_class: "5A", p_period: 8, p_group: "" })).error?.message).toBe("not_authorised");
+    expect((await one.from("students").select("id").eq("id", pupil.late)).data ?? []).toEqual([]);
+    // Teacher one covers Building 6 today (control engine test above) and reads its parents in that role;
+    // a teacher without cover reads no students, parents or contacts at all.
+    expect((await one.from("student_guardians").select("student_id").in("student_id", Object.values(pupil))).data ?? []).toEqual([]);
+    for (const table of ["students", "guardians", "student_guardians", "attendance_entries", "absence_documents", "parent_contacts"] as const) {
+      expect((await two.from(table).select("*").limit(1)).data ?? [], table).toEqual([]);
+    }
+  });
+
+  it("saving: morning absences carry over, minutes are kept within the lesson, one check for the missing student", async () => {
+    expect((await morning(pupil.away, "absent")).error).toBeNull();
+    const official = async () =>
+      (await head.from("attendance_entries").select("student_id, status, updated_at, attendance_registers!inner(on_date)").in("student_id", Object.values(pupil)).eq("attendance_registers.on_date", today).order("student_id")).data;
+    const before = await official();
+    expect((await save(one, G1, [{ student: pupil.other, status: "absent", minutes: null, reason: "" }])).error?.message).toBe("student_not_in_class");
+    expect((await save(one, G1, [{ student: pupil.late, status: "late", minutes: null, reason: "" }])).error?.message).toBe("minutes_invalid");
+    const { error } = await save(one, G1, [
+      { student: pupil.missing, status: "absent", minutes: null, reason: "" },
+      { student: pupil.late, status: "late", minutes: 500, reason: "Invented: with the nurse" },
+    ]);
+    expect(error).toBeNull();
+    const { data } = await one.rpc("lesson_roster", { p_date: today, ...lesson(G1) });
+    const of = (id: string) => data!.find((r) => r.student_id === id)!;
+    expect(of(pupil.away)).toMatchObject({ status: "absent", morning: "absent" });
+    expect(of(pupil.late).status).toBe("late");
+    expect(of(pupil.late).minutes_late).toBeGreaterThanOrEqual(10);
+    expect(of(pupil.late).minutes_late).toBeLessThanOrEqual(15);
+    expect(await checks(pupil.missing)).toMatchObject([{ kind: "missing", result: null, withdrawn_at: null }]);
+    expect([...(await checks(pupil.away)), ...(await checks(pupil.late))]).toEqual([]);
+    expect(await official()).toEqual(before); // the official morning register is untouched
+  });
+
+  it("checks: read by the building's staff only, results recorded by supervisor, counsellor or Head of Office", async () => {
+    const [k] = await checks(pupil.missing);
+    for (const email of [T1, T2, "reception@nvs-dev.test", "nurse@nvs-dev.test"]) {
+      const c = await as(email);
+      expect((await c.from("lesson_checks").select("id").eq("id", k.id)).data ?? [], email).toEqual([]);
+      expect((await c.rpc("record_lesson_check", { p_check: k.id, p_result: "clinic", p_note: null })).error, email).not.toBeNull();
+    }
+    for (const email of [SUPERVISOR, COUNSELLOR, PRINCIPAL]) {
+      expect((await (await as(email)).from("lesson_checks").select("id").eq("id", k.id)).data, email).toHaveLength(1);
+    }
+    expect((await (await as(PRINCIPAL)).rpc("record_lesson_check", { p_check: k.id, p_result: "clinic", p_note: null })).error?.message).toBe("not_authorised");
+    expect((await sup.rpc("record_lesson_check", { p_check: k.id, p_result: "lesson_wrong", p_note: null })).error?.message).toBe("result_invalid");
+    expect((await sup.rpc("record_lesson_check", { p_check: k.id, p_result: "clinic", p_note: "Invented" })).error).toBeNull();
+    expect((await (await as(COUNSELLOR)).rpc("record_lesson_check", { p_check: k.id, p_result: "not_found", p_note: null })).error).toBeNull();
+    expect((await checks(pupil.missing))[0].result).toBe("not_found");
+  });
+
+  it("a student absent in the morning but in the lesson: the register is checked, and correcting it closes the check", async () => {
+    expect((await save(one, G1, [{ student: pupil.away, status: "present", minutes: null, reason: "" }])).error).toBeNull();
+    expect(await checks(pupil.away)).toMatchObject([{ kind: "register", result: null, withdrawn_at: null }]);
+    expect((await morning(pupil.away, "present")).error).toBeNull();
+    expect((await checks(pupil.away))[0].withdrawn_at).not.toBeNull();
+    expect((await sup.rpc("record_lesson_check", { p_check: (await checks(pupil.away))[0].id, p_result: "lesson_wrong", p_note: null })).error?.message).toBe("check_withdrawn");
+  });
+
+  it("cover: one lesson on that day, recorded with the name; opened by mistake it can be removed until it is used", async () => {
+    expect((await sup.rpc("start_cover", lesson(G2))).error?.message).toBe("not_authorised"); // not a teacher
+    expect((await one.rpc("start_cover", { p_class: "1A", p_period: 3, p_group: "X" })).error?.message).toBe("lesson_unknown");
+    expect((await one.rpc("start_cover", lesson(G2))).error).toBeNull();
+    expect((await one.rpc("cancel_cover", lesson(G2))).error).toBeNull();
+    expect((await save(one, G2)).error?.message).toBe("not_authorised");
+    expect((await one.rpc("start_cover", lesson(G2))).error).toBeNull();
+    expect((await one.rpc("save_lesson_group", { ...lesson(G2), p_students: [pupil.late] })).error?.message).toBe("not_authorised");
+    expect((await save(one, G2)).error).toBeNull();
+    expect((await one.rpc("cancel_cover", lesson(G2))).error?.message).toBe("lesson_saved");
+    const { data } = await head.from("lesson_registers").select("is_cover").eq("group_code", G2).single();
+    expect(data!.is_cover).toBe(true);
+    const { data: seen } = await two.rpc("lessons_on", { p_date: today });
+    expect(seen!.find((l) => l.group_code === G2)!.covers_en).toEqual(["Test Teacher"]);
+  });
+
+  it("the database compares lessons with the morning register as the unit-tested rule does", async () => {
+    const at = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+    const cases = [true, false].flatMap((complete) =>
+      [null, "present", "absent", "excused", "late", "left_early"].flatMap((status) =>
+        (["present", "absent", "late"] as const).flatMap((mark) => [true, false].map((left) => ({ complete, status, mark, left, arrivedAt: status === "late" ? 480 : null })))),
+    );
+    cases.push(...([455, 470] as const).map((arrivedAt) => ({ complete: true, status: "late", mark: "absent" as const, left: false, arrivedAt })));
+    const results = await Promise.all(cases.map((c) =>
+      one.rpc("lesson_check_kind", { p_complete: c.complete, p_morning: c.status, p_arrived: c.arrivedAt === null ? null : at(c.arrivedAt), p_lesson: c.mark, p_start: at(460), p_left: c.left })));
+    for (const [i, c] of cases.entries()) {
+      expect(results[i].error).toBeNull();
+      expect(results[i].data, JSON.stringify(c)).toBe(checkKind({ complete: c.complete, status: c.status, arrivedAt: c.arrivedAt }, c.mark, 460, c.left));
+    }
   });
 });

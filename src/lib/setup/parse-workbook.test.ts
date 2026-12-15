@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildingCodeOf, parseYearSetup, readYearSetup, splitBilingual, toClock, toIsoDate } from "./parse-workbook";
+import { buildingCodeOf, parseGrades, parseYearSetup, readYearSetup, splitBilingual, toClock, toIsoDate } from "./parse-workbook";
 import { countSchoolDays, isSchoolDay } from "./school-days";
 import { buildXlsx, inventedSheets, type SheetRows } from "./test-workbook";
 import type { Issue } from "./types";
@@ -63,6 +63,10 @@ describe("invented workbook", () => {
       { roleCode: "BUILDING_SUPERVISOR", buildingCode: "B6", name: "Ms. Test Six", email: "supervisor.b6@nvs-dev.test" },
       { roleCode: "BUILDING_SUPERVISOR", buildingCode: "B7", name: "Ms. Test Seven", email: "supervisor.b7@nvs-dev.test" },
       { roleCode: "SOCIAL_COUNSELLOR", buildingCode: "B7", name: "Ms. Test Counsellor", email: "counsellor.b7@nvs-dev.test" },
+      { roleCode: "VICE_PRINCIPAL", buildingCode: null, name: "Test Vice Principal", email: "vice.principal@nvs-dev.test" },
+      { roleCode: "HOD", buildingCode: null, name: "Test Head of Mathematics", email: "hod.math@nvs-dev.test" },
+      { roleCode: "TEACHER", buildingCode: null, name: "Test Teacher", email: "teacher@nvs-dev.test" },
+      { roleCode: "TEACHER", buildingCode: null, name: "Test Teacher Two", email: "teacher.two@nvs-dev.test" },
     ]);
     // HR head has no email: listed, not imported.
     expect(issues).toContainEqual(expect.objectContaining({ level: "warning", code: "no_email", params: { role: "HR_HEAD", name: "Test HR Head" } }));
@@ -211,4 +215,44 @@ describe("the real Annual Setup Workbook (structure only)", () => {
       expect(issues.some((i) => i.code === "missing_target" && i.params?.code === "ABS_EXCUSED")).toBe(version !== "v0.4");
     });
   }
+});
+
+describe("departments, teachers and subjects (v0.5)", () => {
+  const D = "Departments";
+  const T = "Teachers";
+  const S = "Subjects";
+
+  it("reads grades of a head of department", () => {
+    expect([null, "All", "Grades 5-8, 10", "1; 3", "8-5", "13", "upper"].map(parseGrades)).toEqual([[], [], [5, 6, 7, 8, 10], [1, 3], null, null, null]);
+  });
+  it("reads the three sheets", () => {
+    const { setup, issues } = parse();
+    expect(setup?.departments[0]).toEqual({
+      code: "MATH", nameEn: "Mathematics", nameAr: "الرياضيات", seniorName: "Test Vice Principal", seniorEmail: "vice.principal@nvs-dev.test",
+      heads: [{ name: "Test Head of Mathematics", email: "hod.math@nvs-dev.test", grades: [] }],
+    });
+    expect(setup?.teachers[1]).toMatchObject({ email: "teacher.two@nvs-dev.test", departments: ["SCI", "MATH"], timetableName: "" });
+    expect(setup?.subjects[0]).toMatchObject({ code: "MATH", departmentCode: "MATH", timetableNames: ["Math", "Maths"] });
+    expect(issues).toContainEqual(expect.objectContaining({ level: "warning", code: "no_department_head", params: { code: "SCI" } }));
+  });
+  it("takes several heads of one department, each with their grades", () => {
+    const { setup } = parse((s) => {
+      s[D].push(["SCI", null, "Test Science One", "sci.one@nvs-dev.test", "1-5", null, null], ["SCI", null, "Test Science Two", "sci.two@nvs-dev.test", "6-12", null, null]);
+    });
+    expect(setup?.departments.find((d) => d.code === "SCI")?.heads.map((h) => h.grades.length)).toEqual([5, 7]);
+  });
+  it("older workbooks still import, with a warning", () => {
+    const { setup, issues } = parse((s) => [D, T, S].forEach((n) => delete s[n]));
+    expect(setup).toMatchObject({ departments: [], teachers: [], subjects: [] });
+    expect(codes(issues, "warning")).toContain("no_department_sheets");
+  });
+  it("stops on an unknown department, a subject name used twice, two senior leaders and grades it cannot read", () => {
+    const r = parse((s) => {
+      s[T][row(s, T, "Test Teacher")][3] = "ART";
+      s[S][row(s, S, "BIO")][3] = "Maths";
+      s[D].push(["MATH", null, "Test Other", "other@nvs-dev.test", "upper", "Test Other Senior", "senior.two@nvs-dev.test"]);
+    });
+    expect(r.setup).toBeNull();
+    expect(codes(r.issues, "error")).toEqual(expect.arrayContaining(["unknown_department", "subject_name_twice", "two_seniors", "bad_grades"]));
+  });
 });

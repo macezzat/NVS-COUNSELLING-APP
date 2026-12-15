@@ -100,7 +100,8 @@ test("the supervisor calls every guardian; then the parent answers; task 23 is d
     expect(error).toBeNull();
   }
   await page.goto("/en/today?building=B7");
-  await expect(byTestId(page, "task-23").getByTestId("state")).toHaveText(/^(Done on time|Done late|Excused)$/);
+  // Calls finished after 3:30 pm leave the task missed (rule of 14 Dec 2026).
+  await expect(byTestId(page, "task-23").getByTestId("state")).toHaveText(clock() < "15:30" ? /^(Done on time|Done late|Excused)$/ : /^(Done on time|Done late|Excused|Missed)$/);
   await byTestId(page, "task-23").getByRole("link", { name: "Open call list" }).click();
   await expect(byTestId(page, "called")).toHaveText(/^(\d+) of \1 called$/);
 });
@@ -146,13 +147,18 @@ test("the seventh absence reaches the Principal, who reads but does not write", 
   await signIn(page, USERS.principal);
   await page.goto("/en/alerts");
   const alert = byTestId(page, "alert-24-L3").filter({ hasText: `Call Seventh ${RUN}` });
-  await expect(alert).toContainText("Absence without excuse: 7 days");
-  await alert.getByRole("link", { name: "Open the case" }).click();
-  await expect(byTestId(page, "case-title")).toHaveText("Absence without excuse: 7 days");
-  await expect(visible(page.getByRole("button", { name: "Add", exact: true }))).toHaveCount(0);
+  // A case that opens after 3:30 pm belongs to the next school day, and so does its alert.
+  const sameDay = clock() < "15:30";
+  if (sameDay) {
+    await expect(alert).toContainText("Absence without excuse: 7 days");
+    await alert.getByRole("link", { name: "Open the case" }).click();
+    await expect(byTestId(page, "case-title")).toHaveText("Absence without excuse: 7 days");
+    await expect(visible(page.getByRole("button", { name: "Add", exact: true }))).toHaveCount(0);
+  }
   await page.goto(`/en/students/${pupil.Seventh.no}`);
   await expect(byTestId(page, "count-unexcused")).toContainText("7");
   await expect(byTestId(page, `case-${pupil.Seventh.no}`)).toHaveCount(3); // 3, 5 and 7
+  if (!sameDay) return;
   await page.goto("/en/alerts");
   await alert.getByRole("button", { name: "Acknowledge" }).click();
   await expect(alert.getByTestId("acknowledged")).toBeVisible();

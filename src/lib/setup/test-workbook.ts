@@ -3,7 +3,7 @@ import type { CellValue } from "./xlsx";
 
 /**
  * Builds small .xlsx files for tests and for the development project, with INVENTED people
- * only (reserved .test domain). Sheet layout follows 00-FRM-03 v0.2: title rows, headings on
+ * only (reserved .test domain). Sheet layout follows 00-FRM-03 v0.5: title rows, headings on
  * row 4, data from row 5.
  */
 
@@ -124,6 +124,23 @@ export function inventedSheets(): Record<string, SheetRows> {
       ["NURSE", "School nurse", "Test Nurse", "nurse@nvs-dev.test", "Clinic"],
     ]),
     "Duty Schedules": titled("Duty Schedules", ["Duty code", "Day / اليوم", "Person / الشخص", "Email / البريد"], dutyRows([0, 1, 2, 3, 4])),
+    Departments: titled(
+      "Departments",
+      ["Department code", "Department / القسم", "Head of department / رئيس القسم", "Head email / بريد رئيس القسم", "Grades / الصفوف", "Senior leader / نائب المدير المسؤول", "Senior leader email / بريد نائب المدير"],
+      [
+        ["MATH", "Mathematics / الرياضيات", "Test Head of Mathematics", "hod.math@nvs-dev.test", null, "Test Vice Principal", "vice.principal@nvs-dev.test"],
+        ["SCI", "Science / العلوم", null, null, null, "Test Vice Principal", "vice.principal@nvs-dev.test"],
+      ],
+    ),
+    Teachers: titled("Teachers", ["Teacher / المعلم", "الاسم", "Email / البريد", "Department codes / رموز الأقسام", "Name in the timetable / الاسم في الجدول"], [
+      ["Test Teacher", "معلم (تجريبي)", "teacher@nvs-dev.test", "MATH", "T. Teacher"],
+      ["Test Teacher Two", "معلم ثانٍ (تجريبي)", "teacher.two@nvs-dev.test", "SCI, MATH", null],
+    ]),
+    Subjects: titled("Subjects", ["Subject code", "Subject / المادة", "Department code / رمز القسم", "Names in the timetable / الأسماء في الجدول"], [
+      ["MATH", "Mathematics / الرياضيات", "MATH", "Math; Maths"],
+      ["BIO", "Biology / الأحياء", "SCI", null],
+      ["CHEM", "Chemistry / الكيمياء", "SCI", "Chem"],
+    ]),
     "Targets and Rules": titled("Targets", ["Code", "Target or rule / المستهدف أو القاعدة", "Value / القيمة"], [
       ["RATE_ABSENCE", "Absence rate target (maximum) / الحد الأعلى للغياب", 0.005],
       ["RATE_LATE", "Lateness rate target", 0.005],
@@ -133,6 +150,15 @@ export function inventedSheets(): Record<string, SheetRows> {
       ["ABS_LONG", "Long absence without excuse (days)", 10],
       ["LATE_REPEAT", "Repeated lateness", 3],
       ["LATE_DAY", "Late arrivals that count as one day of absence", 3],
+      ["LESSON_ATT_MIN", "Lesson attendance recorded within (minutes)", 10],
+      ["LESSON_CHECK_MIN", "Result for a student missing from a lesson within (minutes)", 10],
+      ["LESSON_MISS_WEEK", "Lessons not recorded in a week that count as one warning level", 3],
+      ["SUBJ_ABS_LOW", "Subject absence without excuse, 1-2 lessons a week", "3, 5, 7"],
+      ["SUBJ_ABS_HIGH", "Subject absence without excuse, 3 or more lessons a week", "6, 9, 14"],
+      ["SUBJ_EXC_LOW", "Subject absence with excuse, 1-2 lessons a week", "4, 7, 11"],
+      ["SUBJ_EXC_HIGH", "Subject absence with excuse, 3 or more lessons a week", "8, 14, 21"],
+      ["LESSON_LATE", "Lateness to lessons: deduction from lateness no.", 3],
+      ["LESSON_LATE_MARK", "Mark for each lateness to a lesson", 0.25],
       ["COUNSELLOR_MIN", "Counsellor attends a referral within (minutes)", 15],
       ["REPORT_ONTIME", "Daily reports on time", 0.95],
       ["VERIFY_MATCH", "Verification match rate", 0.95],
@@ -165,7 +191,13 @@ function dutyRows(days: number[]): SheetRows {
   return days.map((d) => ["LATE_GATE", names[d], "Ms. Test Counsellor", "counsellor.b7@nvs-dev.test"]);
 }
 
-export function controlTestSheets(day: string): Record<string, SheetRows> {
+export interface LivePeriod {
+  /** "HH:MM" of an extra period 8 in both schedules, so lesson attendance can be tested at any time. */
+  start: string;
+  end: string;
+}
+
+export function controlTestSheets(day: string, live?: LivePeriod): Record<string, SheetRows> {
   const sheets = inventedSheets();
   const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const wd = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -184,11 +216,17 @@ export function controlTestSheets(day: string): Record<string, SheetRows> {
     ["ATT_DEADLINE", "Attendance in the app complete", "08:00", "08:00"],
     ["P1_START", "Period 1 starts", "07:35", "07:35"],
     ["P1_END", "Period 1 ends", "08:20", "08:20"],
+    ["P2_START", "Period 2 starts", "08:25", "08:25"],
+    ["P2_END", "Period 2 ends", "09:10", "09:10"],
+    ["P3_START", "Period 3 starts", "09:45", "09:15"],
+    ["P3_END", "Period 3 ends", "10:30", "10:00"],
     ["CALLS_DEADLINE", "Parents of absent students called", "08:30", "08:30"],
     ["BRK_START", "Break starts", "09:10", "10:00"],
     ["BRK_END", "Break ends", "09:40", "10:30"],
     ["P4_END", "Period 4 ends", "11:20", "11:20"],
     ["P7_START", "Period 7 starts", null, "13:00"],
+    ["P7_END", "Period 7 ends", null, "13:45"],
+    ...(live ? [["P8_START", "Period 8 starts", live.start, live.start], ["P8_END", "Period 8 ends", live.end, live.end]] : []),
     ["DIS_END", "Dismissal ends", "13:30", "14:00"],
     ["REPORT_DEADLINE", "Daily report deadline", "14:30", "14:30"],
   ];

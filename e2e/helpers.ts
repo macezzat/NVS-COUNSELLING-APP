@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
-import { buildXlsx, controlTestSheets } from "../src/lib/setup/test-workbook";
+import { buildXlsx, controlTestSheets, type LivePeriod } from "../src/lib/setup/test-workbook";
 
 /** Invented test staff (src/lib/auth/test-staff.ts) on the development Supabase project. */
 export const USERS = {
@@ -48,12 +48,12 @@ const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 export const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
 
 /** Imports the invented year with today as a school day (signed in as Head of Office or app administrator). */
-export async function importTodaySetup(page: Page) {
+export async function importTodaySetup(page: Page, live?: LivePeriod) {
   await page.goto("/en/admin/year-setup");
   await visible(page.getByLabel("Workbook file (.xlsx, up to 5 MB)")).setInputFiles({
     name: "control-setup.xlsx",
     mimeType: XLSX,
-    buffer: Buffer.from(buildXlsx(controlTestSheets(today))),
+    buffer: Buffer.from(buildXlsx(controlTestSheets(today, live))),
   });
   await visible(page.getByRole("button", { name: "Check the workbook" })).click();
   await expect(byTestId(page, "batch")).toContainText("control-setup.xlsx");

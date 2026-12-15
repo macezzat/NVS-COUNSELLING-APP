@@ -7,13 +7,16 @@ import type {
   BellEvent,
   Building,
   CalendarEntry,
+  Department,
   Issue,
   ParseResult,
   RoleHolder,
   RoutineAppliesTo,
   RoutineItem,
   SchoolClass,
+  SchoolSubject,
   Target,
+  Teacher,
   YearInfo,
 } from "./types";
 import {
@@ -26,7 +29,7 @@ import {
 } from "./xlsx";
 
 /**
- * Reads the Annual Setup Workbook (00-FRM-03, v0.1 to v0.4) into a year setup and a list of
+ * Reads the Annual Setup Workbook (00-FRM-03, v0.1 to v0.5) into a year setup and a list of
  * problems. Sheets and columns are found by their names (the workbook forbids renaming them),
  * by the English part of each heading. Pure: no database, no clock.
  */
@@ -41,6 +44,9 @@ export const SHEETS = {
   targets: "Targets and Rules",
   routine: "Routine - Supervisors",
   duties: "Duty Schedules",
+  departments: "Departments",
+  teachers: "Teachers",
+  subjects: "Subjects",
 } as const;
 
 const YEAR_DATE_CODES = [
@@ -650,6 +656,131 @@ function parseDuties(data: WorkbookData, out: Collector, year: YearInfo | null, 
   return duties;
 }
 
+/** "Grades 5-8, 10" -> [5, 6, 7, 8, 10]; blank -> [] (all grades); null when it cannot be read. */
+export function parseGrades(value: string | null): number[] | null {
+  const s = (value ?? "").split(" / ")[0].replace(/grades?|gr\.?/gi, "").trim();
+  if (!s || /^all$/i.test(s)) return [];
+  const out = new Set<number>();
+  for (const part of s.split(/[,;&]/).map((p) => p.trim()).filter(Boolean)) {
+    const m = /^(\d{1,2})(?:\s*[-\u2013]\s*(\d{1,2}))?$/.exec(part);
+    const from = Number(m?.[1]);
+    const to = Number(m?.[2] ?? m?.[1]);
+    if (!m || from < 1 || to > 12 || to < from) return null;
+    for (let g = from; g <= to; g++) out.add(g);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/** "A; B, C" -> ["A", "B", "C"] */
+const list = (value: string | null) => (value ?? "").split(/[;,]/).map((p) => p.trim()).filter(Boolean);
+const CODE = /^[A-Z0-9_]{2,12}$/;
+
+/**
+ * Sheets Departments, Teachers and Subjects (v0.5), used by the class timetable and lesson
+ * attendance. Optional: older workbooks import with a warning and leave the app's lists alone.
+ */
+function parseAcademics(data: WorkbookData, out: Collector): { departments: Department[]; teachers: Teacher[]; subjects: SchoolSubject[]; holders: RoleHolder[] } {
+  const departments: Department[] = [];
+  const teachers: Teacher[] = [];
+  const subjects: SchoolSubject[] = [];
+  const holders: RoleHolder[] = [];
+  const result = { departments, teachers, subjects, holders };
+  const sheets = [SHEETS.departments, SHEETS.teachers, SHEETS.subjects];
+  if (!sheets.some((s) => data.has(s))) {
+    out.warn(SHEETS.departments, "no_department_sheets");
+    return result;
+  }
+  const hold = (roleCode: RoleCode, name: string, mail: string) => {
+    if (!holders.some((h) => h.roleCode === roleCode && h.email === mail)) holders.push({ roleCode, buildingCode: null, name, email: mail });
+  };
+  /** The person of a row, when both name and a valid email are there. */
+  const person = (sheet: string, label: string, name: string | null, mail: string | null, row: number) => {
+    if (!name && !mail) return null;
+    if (!mail) out.warn(sheet, "no_email", { role: label, name: name ?? "" }, row);
+    else if (!EMAIL.test(mail)) out.error(sheet, "bad_email", { value: mail }, row);
+    else return { name: personName(name ?? mail), email: mail };
+    return null;
+  };
+
+  // One row per head of department; a department with several heads has several rows.
+  for (const r of readTable(data, SHEETS.departments, ["Department code", "Department", "Head of department", "Head email"], ["Grades", "Senior leader", "Senior leader email"], out) ?? []) {
+    const code = text(r.get("Department code"))?.toUpperCase() ?? "";
+    if (!CODE.test(code)) {
+      out.error(SHEETS.departments, "bad_code", { value: code }, r.row);
+      continue;
+    }
+    const [nameEn, nameAr] = splitBilingual(text(r.get("Department")) ?? code);
+    let d = departments.find((x) => x.code === code);
+    if (!d) departments.push((d = { code, nameEn, nameAr, seniorName: null, seniorEmail: null, heads: [] }));
+    const senior = person(SHEETS.departments, `VICE_PRINCIPAL ${code}`, text(r.get("Senior leader")), email(r.get("Senior leader email")), r.row);
+    if (senior) {
+      if (d.seniorEmail && d.seniorEmail !== senior.email) out.error(SHEETS.departments, "two_seniors", { code }, r.row);
+      d.seniorName = senior.name;
+      d.seniorEmail = senior.email;
+      hold("VICE_PRINCIPAL", senior.name, senior.email);
+    }
+    const head = person(SHEETS.departments, `HOD ${code}`, text(r.get("Head of department")), email(r.get("Head email")), r.row);
+    const gradesText = text(r.get("Grades"));
+    const grades = parseGrades(gradesText);
+    if (!grades) out.error(SHEETS.departments, "bad_grades", { value: gradesText ?? "" }, r.row);
+    if (head && grades) {
+      const same = d.heads.find((h) => h.email === head.email);
+      if (same) out.error(SHEETS.departments, "duplicate_code", { code: `${code} ${head.email}` }, r.row);
+      else d.heads.push({ ...head, grades });
+      hold("HOD", head.name, head.email);
+    }
+  }
+  for (const d of departments) {
+    if (!d.heads.length) out.warn(SHEETS.departments, "no_department_head", { code: d.code });
+    if (!d.seniorEmail) out.warn(SHEETS.departments, "no_department_senior", { code: d.code });
+  }
+
+  const knownDepartment = (code: string) => departments.some((d) => d.code === code);
+  const timetableNames = new Set<string>();
+  for (const r of readTable(data, SHEETS.teachers, ["Teacher", "Email", "Department codes"], ["الاسم", "Name in the timetable"], out) ?? []) {
+    const p = person(SHEETS.teachers, "TEACHER", text(r.get("Teacher")), email(r.get("Email")), r.row);
+    if (!p) continue;
+    if (teachers.some((t) => t.email === p.email)) {
+      out.error(SHEETS.teachers, "duplicate_code", { code: p.email }, r.row);
+      continue;
+    }
+    const codes = [...new Set(list(text(r.get("Department codes"))).map((c) => c.toUpperCase()))];
+    for (const c of codes.filter((c) => !knownDepartment(c))) out.error(SHEETS.teachers, "unknown_department", { code: c, name: p.name }, r.row);
+    if (!codes.length) out.warn(SHEETS.teachers, "teacher_no_department", { name: p.name }, r.row);
+    const timetableName = text(r.get("Name in the timetable")) ?? "";
+    const key = (timetableName || p.name).toLowerCase();
+    if (timetableNames.has(key)) out.error(SHEETS.teachers, "duplicate_code", { code: timetableName || p.name }, r.row);
+    timetableNames.add(key);
+    teachers.push({ name: p.name, nameAr: text(r.get("الاسم")) ?? "", email: p.email, departments: codes, timetableName });
+    hold("TEACHER", p.name, p.email);
+  }
+
+  const subjectNames = new Map<string, string>();
+  for (const r of readTable(data, SHEETS.subjects, ["Subject code", "Subject", "Department code"], ["Names in the timetable"], out) ?? []) {
+    const code = text(r.get("Subject code"))?.toUpperCase() ?? "";
+    if (!CODE.test(code)) {
+      out.error(SHEETS.subjects, "bad_code", { value: code }, r.row);
+      continue;
+    }
+    if (subjects.some((s) => s.code === code)) {
+      out.error(SHEETS.subjects, "duplicate_code", { code }, r.row);
+      continue;
+    }
+    const departmentCode = text(r.get("Department code"))?.toUpperCase() ?? "";
+    const [nameEn, nameAr] = splitBilingual(text(r.get("Subject")) ?? code);
+    if (!knownDepartment(departmentCode)) out.error(SHEETS.subjects, "unknown_department", { code: departmentCode, name: nameEn }, r.row);
+    // Timetable names may contain commas, so only semicolons separate them.
+    const names = (text(r.get("Names in the timetable")) ?? "").split(";").map((n) => n.trim()).filter(Boolean);
+    for (const n of names) {
+      const other = subjectNames.get(n.toLowerCase());
+      if (other) out.error(SHEETS.subjects, "subject_name_twice", { name: n, code, other }, r.row);
+      subjectNames.set(n.toLowerCase(), code);
+    }
+    subjects.push({ code, nameEn, nameAr, departmentCode, timetableNames: names });
+  }
+  return result;
+}
+
 /** The same email with different names keeps the first name and warns. */
 function mergeHolders(holders: RoleHolder[], out: Collector): RoleHolder[] {
   const names = new Map<string, string>();
@@ -674,7 +805,8 @@ export function parseYearSetup(data: WorkbookData): ParseResult {
   const classes = parseClasses(data, out, buildings);
   const targets = parseTargets(data, out);
   const routine = parseRoutine(data, out, bells, buildings);
-  const holders = mergeHolders([...parseRoles(data, out), ...buildingHolders(buildings, out)], out);
+  const academics = parseAcademics(data, out);
+  const holders = mergeHolders([...parseRoles(data, out), ...buildingHolders(buildings, out), ...academics.holders], out);
   const duties = parseDuties(data, out, year, holders);
 
   for (const b of buildingsWithCount) {
@@ -693,7 +825,7 @@ export function parseYearSetup(data: WorkbookData): ParseResult {
   }
 
   const setup =
-    out.hasErrors || !year ? null : { year, calendar, bells, buildings, classes, targets, routine, holders, duties };
+    out.hasErrors || !year ? null : { year, calendar, bells, buildings, classes, targets, routine, holders, duties, departments: academics.departments, teachers: academics.teachers, subjects: academics.subjects };
   return { setup, issues: out.issues };
 }
 

@@ -27,7 +27,9 @@ export type RoleCode =
   | "TEACHER"
   | "RECEPTION"
   | "NURSE"
-  | "CLINIC_HEAD";
+  | "CLINIC_HEAD"
+  | "HOD"
+  | "VICE_PRINCIPAL";
 
 export type Action =
   /** Add, deactivate staff and assign roles. */
@@ -56,6 +58,14 @@ export type Action =
   | "followup.read"
   /** Act on and close attendance follow-up cases. */
   | "followup.write"
+  /** Record attendance in the lessons on one's own timetable, or in a lesson being covered. */
+  | "lessons.take"
+  /** See a building's lesson attendance and the students missing from a lesson. */
+  | "lessons.read"
+  /** Record what was found out about a student missing from a lesson. */
+  | "lessons.check"
+  /** Import the class timetable. */
+  | "timetable.manage"
   /** Read the confidential Student Follow-up Register (never exported). */
   | "confidential.read"
   /** Write in the confidential Student Follow-up Register. */
@@ -95,6 +105,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
     "contacts.read", "followup.read",
+    "lessons.read",
   ],
   HEAD_SCO: [
     "building.read",
@@ -110,8 +121,9 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "students.read", "guardians.read",
     "attendance.read", "attendance.check", "absencedocs.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
+    "lessons.read", "lessons.check", "timetable.manage",
   ],
-  CLASSERA_ADMIN: ["staff.manage", "setup.import", "students.manage", "students.read", "guardians.read"],
+  CLASSERA_ADMIN: ["staff.manage", "setup.import", "students.manage", "students.read", "guardians.read", "timetable.manage"],
   BUILDING_SUPERVISOR: [
     "building.read",
     "building.write",
@@ -121,19 +133,23 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
+    "lessons.read", "lessons.check",
   ],
   // Cover staff act for an absent supervisor; their building comes from the cover assignment.
   COVER_1: [
     "building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
+    "lessons.read", "lessons.check",
   ],
   COVER_2: [
     "building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
+    "lessons.read", "lessons.check",
   ],
   COVER_3: [
     "building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
+    "lessons.read", "lessons.check",
   ],
   SOCIAL_COUNSELLOR: [
     "building.read",
@@ -142,6 +158,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
+    "lessons.read", "lessons.check",
   ],
   ATT_CHECKER: ["attendance.read", "attendance.check", "absencedocs.read", "students.read"],
   // The checks below get their own narrow screens in later steps.
@@ -153,9 +170,12 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   EXEC_SEC: [],
   SUBSTITUTIONS: ["cover.manage"],
   REGISTRATION: ["students.manage", "students.read", "guardians.read"],
-  TIMETABLER: [],
+  TIMETABLER: ["timetable.manage"],
   DUTY_COORD: [],
-  TEACHER: [],
+  TEACHER: ["lessons.take"],
+  // Their department's lists, warnings and mark deductions come with step 8B.
+  HOD: [],
+  VICE_PRINCIPAL: [],
   RECEPTION: ["students.read", "guardians.read"],
   // Only the documents of excused absences (the students they concern), decided 15 Dec 2026.
   NURSE: ["absencedocs.read"],
