@@ -40,7 +40,10 @@ test("Head of Office sees every building, the day's timeline and acknowledges an
   await expect(byTestId(page, "task-17")).toContainText("17.");
   await expect(byTestId(page, "task-17").getByTestId("state")).toHaveText(STATES);
   await expect(byTestId(page, "task-40")).toContainText("Arrives with its form (step 11)");
-  // Read only for the Head of Office: no Confirm button.
+  // An earlier day is read only: no Confirm button. (Today the Head of Office may confirm a due
+  // task, as building.write holds for every building, so that depends on the time of day.)
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  await page.goto(`/en/today?building=B7&date=${yesterday}`);
   await expect(byTestId(page, "timeline").getByRole("button", { name: "Confirm" })).toHaveCount(0);
 
   await page.goto("/en/alerts");

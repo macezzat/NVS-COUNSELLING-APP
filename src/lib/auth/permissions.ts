@@ -47,7 +47,13 @@ export type Action =
   /** See every building's tasks, states and alerts (control engine). */
   | "control.overview"
   /** Record a supervisor's absence and assign cover (task 39). */
-  | "cover.manage";
+  | "cover.manage"
+  /** Upload the student workbook (00-FRM-06) and change students, guardians and bus routes. */
+  | "students.manage"
+  /** See students (names, classes, bus) of a building. */
+  | "students.read"
+  /** See guardians' names, phone numbers and who may collect a student. */
+  | "guardians.read";
 
 export interface RoleGrant {
   code: RoleCode;
@@ -62,7 +68,7 @@ export interface Subject {
 
 /** Actions each role grants. Building-scoped grants apply only inside their building. */
 export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
-  PRINCIPAL: ["building.read", "staff.manage", "audit.read", "setup.import", "control.overview"],
+  PRINCIPAL: ["building.read", "staff.manage", "audit.read", "setup.import", "control.overview", "students.read", "guardians.read"],
   HEAD_SCO: [
     "building.read",
     "building.write",
@@ -74,20 +80,22 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "setup.import",
     "control.overview",
     "cover.manage",
+    "students.read", "guardians.read",
   ],
-  CLASSERA_ADMIN: ["staff.manage", "setup.import"],
+  CLASSERA_ADMIN: ["staff.manage", "setup.import", "students.manage", "students.read", "guardians.read"],
   BUILDING_SUPERVISOR: [
     "building.read",
     "building.write",
     "attendance.take",
     "confidential.read",
     "confidential.write",
+    "students.read", "guardians.read",
   ],
   // Cover staff act for an absent supervisor; their building comes from the cover assignment.
-  COVER_1: ["building.read", "building.write", "attendance.take"],
-  COVER_2: ["building.read", "building.write", "attendance.take"],
-  COVER_3: ["building.read", "building.write", "attendance.take"],
-  SOCIAL_COUNSELLOR: ["building.read", "confidential.read", "confidential.write"],
+  COVER_1: ["building.read", "building.write", "attendance.take", "students.read", "guardians.read"],
+  COVER_2: ["building.read", "building.write", "attendance.take", "students.read", "guardians.read"],
+  COVER_3: ["building.read", "building.write", "attendance.take", "students.read", "guardians.read"],
+  SOCIAL_COUNSELLOR: ["building.read", "confidential.read", "confidential.write", "students.read", "guardians.read"],
   // The checks below get their own narrow screens in later steps.
   ATT_CHECKER: [],
   CALL_SAMPLER: [],
@@ -97,11 +105,11 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   UNIT_OWNER_045: [],
   EXEC_SEC: [],
   SUBSTITUTIONS: ["cover.manage"],
-  REGISTRATION: [],
+  REGISTRATION: ["students.manage", "students.read", "guardians.read"],
   TIMETABLER: [],
   DUTY_COORD: [],
   TEACHER: [],
-  RECEPTION: [],
+  RECEPTION: ["students.read", "guardians.read"],
 };
 
 export const ROLE_CODES = Object.keys(ROLE_ACTIONS) as RoleCode[];

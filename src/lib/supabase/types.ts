@@ -45,6 +45,14 @@ export type Database = {
           { foreignKeyName: "buildings_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
         ];
       };
+      bus_routes: {
+        Row: { academic_year_id: string; code: string; id: string; name_ar: string; name_en: string; notes: string | null };
+        Insert: { academic_year_id: string; code: string; id?: string; name_ar: string; name_en: string; notes?: string | null };
+        Update: { academic_year_id?: string; code?: string; id?: string; name_ar?: string; name_en?: string; notes?: string | null };
+        Relationships: [
+          { foreignKeyName: "bus_routes_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
       calendar_entries: {
         Row: { academic_year_id: string; ends_on: string; id: string; kind: string; name_ar: string; name_en: string; no_school: boolean; starts_on: string };
         Insert: { academic_year_id: string; ends_on: string; id?: string; kind: string; name_ar?: string; name_en: string; no_school: boolean; starts_on: string };
@@ -60,6 +68,12 @@ export type Database = {
         Relationships: [
           { foreignKeyName: "classes_academic_year_id_building_code_fkey"; columns: ["academic_year_id", "building_code"]; isOneToOne: false; referencedRelation: "buildings"; referencedColumns: ["academic_year_id", "code"] },
         ];
+      };
+      guardians: {
+        Row: { id: string; name: string; phone: string };
+        Insert: { id?: string; name: string; phone: string };
+        Update: { id?: string; name?: string; phone?: string };
+        Relationships: [];
       };
       import_batches: {
         Row: { applied_at: string | null; applied_by: string | null; created_at: string; created_by: string | null; file_name: string; file_sha256: string; has_errors: boolean; id: string; issues: Json; setup: Json | null; status: string; summary: Json | null; year_name: string | null };
@@ -118,6 +132,44 @@ export type Database = {
           { foreignKeyName: "staff_absences_cover_staff_id_fkey"; columns: ["cover_staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
+      student_enrolments: {
+        Row: { academic_year_id: string; bus: boolean; class_code: string; id: string; left_on: string | null; route_code: string | null; status: string; student_id: string; updated_at: string };
+        Insert: { academic_year_id: string; bus?: boolean; class_code: string; id?: string; left_on?: string | null; route_code?: string | null; status?: string; student_id: string; updated_at?: string };
+        Update: { academic_year_id?: string; bus?: boolean; class_code?: string; id?: string; left_on?: string | null; route_code?: string | null; status?: string; student_id?: string; updated_at?: string };
+        Relationships: [
+          { foreignKeyName: "student_enrolments_academic_year_id_class_code_fkey"; columns: ["academic_year_id", "class_code"]; isOneToOne: false; referencedRelation: "classes"; referencedColumns: ["academic_year_id", "code"] },
+          { foreignKeyName: "student_enrolments_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+          { foreignKeyName: "student_enrolments_academic_year_id_route_code_fkey"; columns: ["academic_year_id", "route_code"]; isOneToOne: false; referencedRelation: "bus_routes"; referencedColumns: ["academic_year_id", "code"] },
+          { foreignKeyName: "student_enrolments_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
+      student_guardians: {
+        Row: { guardian_id: string; may_collect: boolean; position: number; relation: string; student_id: string };
+        Insert: { guardian_id: string; may_collect?: boolean; position: number; relation: string; student_id: string };
+        Update: { guardian_id?: string; may_collect?: boolean; position?: number; relation?: string; student_id?: string };
+        Relationships: [
+          { foreignKeyName: "student_guardians_guardian_id_fkey"; columns: ["guardian_id"]; isOneToOne: false; referencedRelation: "guardians"; referencedColumns: ["id"] },
+          { foreignKeyName: "student_guardians_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
+      student_import_batches: {
+        Row: { academic_year_id: string; applied_at: string | null; applied_by: string | null; created_at: string; created_by: string | null; data: Json | null; file_name: string; file_sha256: string; has_errors: boolean; id: string; issues: Json; stamp: number | null; status: string; summary: Json | null };
+        Insert: { academic_year_id: string; applied_at?: string | null; applied_by?: string | null; created_at?: string; created_by?: string | null; data?: Json | null; file_name: string; file_sha256: string; has_errors: boolean; id?: string; issues?: Json; stamp?: number | null; status?: string; summary?: Json | null };
+        Update: { academic_year_id?: string; applied_at?: string | null; applied_by?: string | null; created_at?: string; created_by?: string | null; data?: Json | null; file_name?: string; file_sha256?: string; has_errors?: boolean; id?: string; issues?: Json; stamp?: number | null; status?: string; summary?: Json | null };
+        Relationships: [
+          { foreignKeyName: "student_import_batches_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+          { foreignKeyName: "student_import_batches_applied_by_fkey"; columns: ["applied_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "student_import_batches_created_by_fkey"; columns: ["created_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      students: {
+        Row: { created_at: string; created_by: string | null; id: string; name_ar: string; name_en: string; student_no: string; updated_at: string };
+        Insert: { created_at?: string; created_by?: string | null; id?: string; name_ar: string; name_en: string; student_no?: string; updated_at?: string };
+        Update: { created_at?: string; created_by?: string | null; id?: string; name_ar?: string; name_en?: string; student_no?: string; updated_at?: string };
+        Relationships: [
+          { foreignKeyName: "students_created_by_fkey"; columns: ["created_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
       targets: {
         Row: { academic_year_id: string; code: string; name_ar: string; name_en: string; value_number: number | null; value_text: string };
         Insert: { academic_year_id: string; code: string; name_ar?: string; name_en: string; value_number?: number | null; value_text: string };
@@ -144,6 +196,9 @@ export type Database = {
       assign_cover: { Args: { p_absence: string; p_cover: string }; Returns: undefined };
       log_alert_views: { Args: { p_keys: string[] }; Returns: undefined };
       acknowledge_alert: { Args: { p_key: string }; Returns: undefined };
+      apply_student_import: { Args: { p_batch: string }; Returns: Json };
+      save_student: { Args: { p_student_no: string | null; p_data: Json }; Returns: string };
+      classes_with_students: { Args: { p_year: string }; Returns: string[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

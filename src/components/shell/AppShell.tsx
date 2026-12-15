@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { otherLocale } from "@/i18n/locales";
 import { signOut } from "@/lib/auth/actions";
-import { can } from "@/lib/auth/permissions";
+import { buildingsFor, can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { myAlerts } from "@/lib/control/load";
 import { LanguageSwitch } from "../LanguageSwitch";
@@ -27,9 +27,11 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open });
   if (can(user, "control.overview")) items.push({ href: `/${locale}/control`, label: t.nav.control });
   if (can(user, "cover.manage")) items.push({ href: `/${locale}/admin/cover`, label: t.nav.cover });
+  if (can(user, "students.read") || buildingsFor(user, "students.read").length > 0) items.push({ href: `/${locale}/students`, label: t.nav.students });
   items.push({ href: `/${locale}/year`, label: t.nav.year });
   if (can(user, "staff.manage")) items.push({ href: `/${locale}/admin/staff`, label: t.nav.staff });
   if (can(user, "setup.import")) items.push({ href: `/${locale}/admin/year-setup`, label: t.nav.yearSetup });
+  if (can(user, "students.manage")) items.push({ href: `/${locale}/admin/students`, label: t.nav.studentImport });
   items.push({ href: `/${locale}/print-preview`, label: t.nav.printPreview });
 
   const switchClass = "rounded-full border border-white/60 px-4 py-1 text-sm text-white hover:bg-white/10";

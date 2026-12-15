@@ -37,11 +37,20 @@ async function YearSetupContent({ searchParams }: PageProps<"/[lang]/admin/year-
   ]);
 
   const setup = (batch?.setup ?? null) as YearSetup | null;
-  const issues = (batch?.issues ?? []) as unknown as Issue[];
+  const issues = [...((batch?.issues ?? []) as unknown as Issue[])];
   let diff: SetupDiff | null = null;
+  let blocked = false;
   if (setup && batch?.status === "preview") {
     const existing = (years ?? []).find((y) => y.name === setup.year.name);
     diff = diffSetup(existing ? await loadYearSetup(supabase, existing, today) : null, setup);
+    // A class that still has students cannot be removed (app.class_keeps_students).
+    if (existing && diff.classes.removed.length > 0) {
+      const { data: withStudents } = await supabase.rpc("classes_with_students", { p_year: existing.id });
+      for (const code of diff.classes.removed.filter((c) => (withStudents ?? []).includes(c))) {
+        issues.unshift({ level: "error", sheet: "Classes", code: "class_has_students", params: { class: code } });
+        blocked = true;
+      }
+    }
   }
   const summary = (batch?.summary ?? null) as Record<string, number | string> | null;
   const issueText = s.issueText as Record<string, string>;
@@ -102,7 +111,7 @@ async function YearSetupContent({ searchParams }: PageProps<"/[lang]/admin/year-
                 <dd data-testid="batch-status">{batch.status === "applied" ? s.statusApplied : s.statusPreview}</dd>
               </dl>
 
-              {batch.has_errors ? (
+              {batch.has_errors || blocked ? (
                 <p className="mt-4 rounded-lg border border-nvs-red p-3" data-testid="has-errors">{s.hasErrors}</p>
               ) : batch.status === "preview" ? (
                 <p className="mt-4 rounded-lg border border-nvs-line p-3">{s.readyToApply}</p>
@@ -213,7 +222,7 @@ async function YearSetupContent({ searchParams }: PageProps<"/[lang]/admin/year-
                 </div>
               )}
 
-              {batch.status === "preview" && !batch.has_errors && (
+              {batch.status === "preview" && !batch.has_errors && !blocked && (
                 <form action={applyImport} className="mt-6 space-y-3">
                   {lang}
                   <input type="hidden" name="batch" value={batch.id} />

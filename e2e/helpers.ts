@@ -9,6 +9,8 @@ export const USERS = {
   cover: "Test Cover B8",
   substitutions: "Test Substitutions Officer",
   teacher: "Test Teacher",
+  registration: "Test Registration Officer",
+  reception: "Test Receptionist",
 } as const;
 
 /**
