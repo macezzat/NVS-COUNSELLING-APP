@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { YearSetup } from "@/lib/setup/types";
+import { allRows } from "@/lib/supabase/all-rows";
 import type { Database } from "@/lib/supabase/types";
 import { RELATIONS, type BusRoute, type CheckContext, type Relation, type StudentRow } from "./types";
 
@@ -20,15 +21,17 @@ const relationOf = (v: string): Relation => (RELATIONS as readonly string[]).inc
  */
 export async function loadYearStudents(supabase: Client, yearId: string, setup: YearSetup): Promise<YearStudent[]> {
   const building = new Map(setup.classes.map((c) => [c.code, c.buildingCode]));
-  const { data, error } = await supabase
-    .from("student_enrolments")
-    .select(
-      "class_code, bus, route_code, status, left_on, students!inner(student_no, name_en, name_ar, student_guardians(position, relation, may_collect, guardians(name, phone)))",
-    )
-    .eq("academic_year_id", yearId)
-    .limit(5000);
-  if (error) throw new Error(`Students could not be read: ${error.message}`);
-  return (data ?? [])
+  const data = await allRows((from, to) =>
+    supabase
+      .from("student_enrolments")
+      .select(
+        "class_code, bus, route_code, status, left_on, students!inner(student_no, name_en, name_ar, student_guardians(position, relation, may_collect, guardians(name, phone)))",
+      )
+      .eq("academic_year_id", yearId)
+      .order("student_id")
+      .range(from, to),
+  );
+  return data
     .map((e) => ({
       no: e.students.student_no,
       nameEn: e.students.name_en,
@@ -54,12 +57,12 @@ export async function loadRoutes(supabase: Client, yearId: string): Promise<BusR
 
 /** What the upload checks need (for student managers, who see every student). */
 export async function checkContext(supabase: Client, setup: YearSetup, students: YearStudent[]): Promise<CheckContext> {
-  const { data: numbers } = await supabase.from("students").select("student_no").limit(100000);
+  const numbers = await allRows((from, to) => supabase.from("students").select("student_no").order("student_no").range(from, to));
   return {
     classes: new Map(setup.classes.map((c) => [c.code, { buildingCode: c.buildingCode, students: c.students }])),
     buildings: new Map(setup.buildings.map((b) => [b.code, { hasBus: b.hasBus }])),
     existing: new Map(students.map((s) => [s.no, s])),
-    knownNumbers: new Set((numbers ?? []).map((n) => n.student_no)),
+    knownNumbers: new Set(numbers.map((n) => n.student_no)),
   };
 }
 

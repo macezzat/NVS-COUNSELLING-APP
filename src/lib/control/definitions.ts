@@ -20,6 +20,8 @@ export type Recipient = "assignee" | RoleCode;
 export interface AlertStep {
   /** 1 reminder to the person, 2 Head of Office, 3 Principal, 4 HR (Control Engine rule 3). */
   level: 1 | 2 | 3 | 4;
+  /** Second alert at the same level (its key and receipt are separate), e.g. "b". */
+  tag?: string;
   /** When the alert starts; "routineStart" = the routine row's start, "due" = the task deadline. */
   at: At | "routineStart" | "due";
   to: Recipient[];
@@ -40,6 +42,13 @@ export interface LiveRule {
   alerts: AlertStep[];
   /** Third late or missed arrival in a calendar month alerts HR (task 17). */
   repeatToHr?: number;
+  /** Only for buildings with bus students. */
+  busOnly?: boolean;
+  /**
+   * Closed by its record, not by a confirmation tap: the bus check ("bus") or the last class
+   * register completed ("registers"). The screen links to the record instead of Confirm.
+   */
+  record?: "bus" | "registers";
 }
 
 /**
@@ -48,7 +57,7 @@ export interface LiveRule {
  */
 export const MISSED_AT: At = { event: "REPORT_DEADLINE", offset: 60 };
 
-/** Daily tasks closed by a confirmation tap in the app (live from step 4). */
+/** Daily tasks closed by a confirmation tap (step 4) or by their record in the app (attendance, step 6). */
 export const LIVE_RULES: Record<number, LiveRule> = {
   // 6:40 reminder; 6:45 deadline; 6:50 Head of Office and substitutions officer; 3 in a month: HR.
   17: {
@@ -66,6 +75,29 @@ export const LIVE_RULES: Record<number, LiveRule> = {
       { level: 1, at: { event: "ASM_START", offset: -5 }, to: ["assignee"] },
       { level: 2, at: { event: "ASM_START", offset: 5 }, to: ["HEAD_SCO"] },
     ],
+  },
+  // Bus students first (step 6): 7:40 reminder; 7:45 bus roster collector and Head of Office;
+  // 7:55 Principal (a child may be left on a bus).
+  20: {
+    slots: { kind: "single", due: { event: "BUS_ROSTER", offset: 0 }, combine: "earliest" },
+    alerts: [
+      { level: 1, at: { event: "BUS_ROSTER", offset: -5 }, to: ["assignee"] },
+      { level: 2, at: { event: "BUS_ROSTER", offset: 0 }, to: ["BUS_COLLECTOR", "HEAD_SCO"] },
+      { level: 3, at: { event: "BUS_ROSTER", offset: 10 }, to: ["PRINCIPAL"] },
+    ],
+    busOnly: true,
+    record: "bus",
+  },
+  // Attendance for every class (step 6): 7:55 reminder; 8:00 supervisor and attendance checker;
+  // 8:15 Head of Office.
+  22: {
+    slots: { kind: "single", due: { event: "ATT_DEADLINE", offset: 0 }, combine: "earliest" },
+    alerts: [
+      { level: 1, at: { event: "ATT_DEADLINE", offset: -5 }, to: ["assignee"] },
+      { level: 1, tag: "b", at: { event: "ATT_DEADLINE", offset: 0 }, to: ["assignee", "ATT_CHECKER"] },
+      { level: 2, at: { event: "ATT_DEADLINE", offset: 15 }, to: ["HEAD_SCO"] },
+    ],
+    record: "registers",
   },
   // Every change of period: bell alert to the supervisor.
   25: {
@@ -107,9 +139,7 @@ export const COVER_RULE = {
  */
 export const COMING: Record<number, { at: At; step: number }> = {
   19: { at: { event: "BUS_ROSTER", offset: 0 }, step: 10 },
-  20: { at: { event: "BUS_ROSTER", offset: 0 }, step: 6 },
   21: { at: { event: "P1_START", offset: 20 }, step: 10 },
-  22: { at: { event: "ATT_DEADLINE", offset: 0 }, step: 6 },
   23: { at: { event: "CALLS_DEADLINE", offset: 0 }, step: 7 },
   30: { at: { event: "P4_END", offset: 0 }, step: 10 },
   36: { at: { event: "CLEAN_FINAL", offset: 0 }, step: 10 },

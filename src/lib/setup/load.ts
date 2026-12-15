@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RoleCode } from "@/lib/auth/permissions";
 import type { Database } from "@/lib/supabase/types";
 import type { BuildingSchedule, Schedule } from "@/lib/time/bell";
-import type { RoutineAppliesTo, YearSetup } from "./types";
+import type { DutyCode, RoutineAppliesTo, YearSetup } from "./types";
 
 type Client = SupabaseClient<Database>;
 const clock = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -17,7 +17,7 @@ export type YearRow = Database["public"]["Tables"]["academic_years"]["Row"];
  */
 export async function loadYearSetup(supabase: Client, year: YearRow, today: string): Promise<YearSetup> {
   const id = year.id;
-  const [calendar, bells, buildings, classes, targets, routine, holders] = await Promise.all([
+  const [calendar, bells, buildings, classes, targets, routine, holders, duties] = await Promise.all([
     supabase.from("calendar_entries").select("*").eq("academic_year_id", id).order("starts_on"),
     supabase.from("bell_events").select("*").eq("academic_year_id", id).order("time_a", { nullsFirst: false }),
     supabase.from("buildings").select("*").eq("academic_year_id", id).order("code"),
@@ -29,8 +29,9 @@ export async function loadYearSetup(supabase: Client, year: YearRow, today: stri
       .select("role_code, building_code, ends_on, staff(email, name_en)")
       .eq("academic_year_id", id)
       .or(`ends_on.is.null,ends_on.gte.${today}`),
+    supabase.from("duty_assignments").select("duty, weekday, staff(email, name_en)").eq("academic_year_id", id).order("duty").order("weekday"),
   ]);
-  const fail = [calendar, bells, buildings, classes, targets, routine, holders].find((r) => r.error);
+  const fail = [calendar, bells, buildings, classes, targets, routine, holders, duties].find((r) => r.error);
   if (fail?.error) throw new Error(`Could not read the year setup: ${fail.error.message}`);
 
   return {
@@ -103,6 +104,9 @@ export async function loadYearSetup(supabase: Client, year: YearRow, today: stri
     })),
     holders: (holders.data ?? []).flatMap((h) =>
       h.staff ? [{ roleCode: h.role_code as RoleCode, buildingCode: h.building_code, name: h.staff.name_en, email: h.staff.email }] : [],
+    ),
+    duties: (duties.data ?? []).flatMap((d) =>
+      d.staff ? [{ duty: d.duty as DutyCode, weekday: d.weekday, name: d.staff.name_en, email: d.staff.email }] : [],
     ),
   };
 }

@@ -9,6 +9,9 @@ export const TEST_STAFF: { email: string; name: string; nameAr: string; role: st
   { email: "substitutions@nvs-dev.test", name: "Test Substitutions Officer", nameAr: "مسؤول الاحتياط (تجريبي)", role: "SUBSTITUTIONS", building: null },
   { email: "registration@nvs-dev.test", name: "Test Registration Officer", nameAr: "مسؤول التسجيل (تجريبي)", role: "REGISTRATION", building: null },
   { email: "reception@nvs-dev.test", name: "Test Receptionist", nameAr: "موظف الاستقبال (تجريبي)", role: "RECEPTION", building: null },
+  { email: "checker@nvs-dev.test", name: "Test Attendance Checker", nameAr: "مدقق الحضور (تجريبي)", role: "ATT_CHECKER", building: null },
+  { email: "bus.collector@nvs-dev.test", name: "Test Bus Collector", nameAr: "مستلم كشوف الحافلات (تجريبي)", role: "BUS_COLLECTOR", building: null },
+  { email: "nurse@nvs-dev.test", name: "Test Nurse", nameAr: "ممرض المدرسة (تجريبي)", role: "NURSE", building: null },
   // Used only by the e2e test that closes and restores access.
   { email: "cover.b8@nvs-dev.test", name: "Test Cover B8", nameAr: "موظف تغطية 8 (تجريبي)", role: "COVER_1", building: "B8" },
 ];

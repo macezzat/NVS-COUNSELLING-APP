@@ -112,7 +112,7 @@ export function dayPlan(input: DayInput): DayItem[] {
   const done = new Map(input.confirmations.map((c) => [`${c.taskNo}|${c.slot}`, c.atMinutes]));
   const excused = !!input.absence?.supervisorAbsent && input.absence.coverAssignedAt === null;
   const items: DayItem[] = [];
-  const key = (no: number, slot: string, level: number) => `${date}|${building.code}|${no}|${slot}|L${level}`;
+  const key = (no: number, slot: string, level: number, tag = "") => `${date}|${building.code}|${no}|${slot}|L${level}${tag}`;
 
   const add = (no: number, slot: string, schedule: Schedule | null, start: number, due: number, steps: AlertStep[], doneAt: number | null, isExcused: boolean, kind: DayItem["kind"]) => {
     const t = taskInfo(no);
@@ -121,7 +121,7 @@ export function dayPlan(input: DayInput): DayItem[] {
     if (isOpen(state)) {
       for (const step of steps) {
         const at = step.at === "due" ? due : step.at === "routineStart" ? start : timeFor(table, schedules, step.at, "earliest");
-        if (at !== null && now >= at) alerts.push({ key: key(no, slot, step.level), taskNo: no, slot, level: step.level, to: step.to, atMinutes: at });
+        if (at !== null && now >= at) alerts.push({ key: key(no, slot, step.level, step.tag), taskNo: no, slot, level: step.level, to: step.to, atMinutes: at });
       }
     }
     items.push({ taskNo: no, slot, schedule, titleEn: t.titleEn, titleAr: t.titleAr, kind, startMinutes: start, dueMinutes: due, missedMinutes: missed, doneMinutes: doneAt, state, alerts });
@@ -130,6 +130,7 @@ export function dayPlan(input: DayInput): DayItem[] {
 
   for (const [noText, rule] of Object.entries(LIVE_RULES)) {
     const no = Number(noText);
+    if (rule.busOnly && !building.hasBus) continue;
     if (rule.slots.kind === "single") {
       const due = timeFor(table, schedules, rule.slots.due, rule.slots.combine);
       if (due === null) continue;

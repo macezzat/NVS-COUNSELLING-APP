@@ -101,6 +101,18 @@ export interface RoleHolder {
   email: string;
 }
 
+/** Duties held by weekday, from sheet Duty Schedules (v0.3). */
+export const DUTY_CODES = ["LATE_GATE", "EARLY_LEAVE"] as const;
+export type DutyCode = (typeof DUTY_CODES)[number];
+
+export interface DutyAssignment {
+  duty: DutyCode;
+  /** 0 = Sunday ... 6 = Saturday */
+  weekday: number;
+  name: string;
+  email: string;
+}
+
 export interface YearSetup {
   year: YearInfo;
   calendar: CalendarEntry[];
@@ -110,6 +122,8 @@ export interface YearSetup {
   targets: Target[];
   routine: RoutineItem[];
   holders: RoleHolder[];
+  /** Weekly duty rotas; empty when the workbook has no Duty Schedules sheet (v0.1, v0.2). */
+  duties: DutyAssignment[];
 }
 
 export interface ParseResult {

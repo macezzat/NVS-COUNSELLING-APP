@@ -120,7 +120,10 @@ export function inventedSheets(): Record<string, SheetRows> {
       ["HEAD_SCO", "Head of Social Counselling Office", "Test Head of Office (acting)", "Head.Office@nvs-dev.test", "Walk-throughs"],
       ["HR_HEAD", "Head of HR", "Test HR Head", null, "Arrival check"],
       ["ATT_CHECKER", "Attendance checker", "Test Checker", "checker@nvs-dev.test", "Checks"],
+      ["BUS_COLLECTOR", "Bus roster collector", "Test Bus Collector", "bus.collector@nvs-dev.test", "Bus rosters"],
+      ["NURSE", "School nurse", "Test Nurse", "nurse@nvs-dev.test", "Clinic"],
     ]),
+    "Duty Schedules": titled("Duty Schedules", ["Duty code", "Day / اليوم", "Person / الشخص", "Email / البريد"], dutyRows([0, 1, 2, 3, 4])),
     "Targets and Rules": titled("Targets", ["Code", "Target or rule / المستهدف أو القاعدة", "Value / القيمة"], [
       ["RATE_ABSENCE", "Absence rate target (maximum) / الحد الأعلى للغياب", 0.005],
       ["RATE_LATE", "Lateness rate target", 0.005],
@@ -153,12 +156,20 @@ export function inventedSheets(): Record<string, SheetRows> {
  * The invented workbook with a full bell table and supervisor routine, for control engine tests.
  * `day` is made a school day: the weekend is two other weekdays and no holiday covers it.
  */
+/** Late-arrival gate duty: the invented B7 counsellor on the given weekdays (0 = Sunday). */
+function dutyRows(days: number[]): SheetRows {
+  const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  return days.map((d) => ["LATE_GATE", names[d], "Ms. Test Counsellor", "counsellor.b7@nvs-dev.test"]);
+}
+
 export function controlTestSheets(day: string): Record<string, SheetRows> {
   const sheets = inventedSheets();
   const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   const wd = new Date(`${day}T00:00:00Z`).getUTCDay();
   const weekend = [(wd + 2) % 7, (wd + 3) % 7].sort().map((d) => names[d]).join(", ");
   sheets.Year = sheets.Year.map((r) => (r[0] === "WEEKEND" ? [r[0], r[1], weekend] : r));
+  const schoolDays = [0, 1, 2, 3, 4, 5, 6].filter((d) => d !== (wd + 2) % 7 && d !== (wd + 3) % 7);
+  sheets["Duty Schedules"] = [...sheets["Duty Schedules"].slice(0, 4), ...dutyRows(schoolDays)];
   sheets.Calendar = sheets.Calendar.filter((r, i) => i < 4 || !(typeof r[0] === "string" && r[0] <= day && day <= String(r[1])));
   const head = sheets["Bell Schedules"].slice(0, 4);
   sheets["Bell Schedules"] = [
@@ -166,6 +177,8 @@ export function controlTestSheets(day: string): Record<string, SheetRows> {
     ["DAY_START", "Supervisor arrives", "06:45", "06:45"],
     ["ASM_START", "Morning assembly starts", "07:15", "07:15"],
     ["ASM_END", "Morning assembly ends", "07:30", "07:30"],
+    ["BUS_ROSTER", "Bus rosters handed to the bus roster collector", "07:45", "07:45"],
+    ["ATT_DEADLINE", "Attendance in the app complete", "08:00", "08:00"],
     ["P1_START", "Period 1 starts", "07:35", "07:35"],
     ["P1_END", "Period 1 ends", "08:20", "08:20"],
     ["BRK_START", "Break starts", "09:10", "10:00"],

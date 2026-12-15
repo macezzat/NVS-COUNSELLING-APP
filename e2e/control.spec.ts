@@ -1,28 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
-import { buildXlsx, controlTestSheets } from "../src/lib/setup/test-workbook";
-import { byTestId, openMenu, signIn, USERS, visible } from "./helpers";
+import { expect, test } from "@playwright/test";
+import { byTestId, importTodaySetup, openMenu, signIn, USERS, visible } from "./helpers";
 
 // Invented data only, development project only. Today's tasks depend on the clock (states are
 // worked out from the bell times), so the tests accept the states the time of day gives.
-const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
 const STATES = /^(Due|Done on time|Done late|Missed|Excused)$/;
-
-async function importTodaySetup(page: Page) {
-  await page.goto("/en/admin/year-setup");
-  await visible(page.getByLabel("Workbook file (.xlsx, up to 5 MB)")).setInputFiles({
-    name: "control-setup.xlsx",
-    mimeType: XLSX,
-    buffer: Buffer.from(buildXlsx(controlTestSheets(today))),
-  });
-  await visible(page.getByRole("button", { name: "Check the workbook" })).click();
-  await expect(byTestId(page, "batch")).toContainText("control-setup.xlsx");
-  const apply = visible(page.getByRole("button", { name: "Apply this import" }));
-  if (await apply.count()) {
-    await apply.click();
-    await expect(byTestId(page, "flash")).toHaveText("The import has been applied.");
-  }
-}
 
 test.describe.configure({ mode: "serial" });
 

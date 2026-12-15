@@ -4,6 +4,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { clock, fill, slotLabel, splitTitle } from "@/components/control/text";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
+import { attendanceAccess, openClasses } from "@/lib/attendance/load";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, myAlerts } from "@/lib/control/load";
 import { createClient } from "@/lib/supabase/server";
@@ -25,6 +26,8 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
     await supabase.rpc("log_alert_views", { p_keys: unseen });
   }
   const setup = (await currentSetup())?.setup;
+  // The attendance alert lists each class not completed yet (matrix task 22).
+  const open = await openClasses([...new Set(alerts.filter((a) => a.taskNo === 22).map((a) => a.buildingCode))].filter((b) => attendanceAccess(user).sees(b)));
   const sorted = [...alerts].sort((a, b) => Number(!!a.acknowledgedAt) - Number(!!b.acknowledgedAt) || b.level - a.level || a.atMinutes - b.atMinutes);
 
   return (
@@ -64,6 +67,11 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
                             {c.view}
                           </Link>
                         </p>
+                        {a.taskNo === 22 && open.get(a.buildingCode) && (
+                          <p className="mt-1 text-sm" data-testid="open-classes">
+                            {t.attendance.notCompleted}: <bdi>{open.get(a.buildingCode)!.join(", ")}</bdi>
+                          </p>
+                        )}
                       </div>
                       {a.acknowledgedAt ? (
                         <span className="text-sm text-nvs-grey" data-testid="acknowledged">

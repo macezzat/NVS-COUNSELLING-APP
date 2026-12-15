@@ -4,8 +4,10 @@ import { PageLoading } from "@/components/PageLoading";
 import { clock, fill, slotLabel, splitTitle, STATE_CLASS } from "@/components/control/text";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
+import { attendanceAccess } from "@/lib/attendance/load";
 import { buildingsFor, can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
+import { LIVE_RULES } from "@/lib/control/definitions";
 import { currentSetup, isoToday, loadControlDay } from "@/lib/control/load";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { confirmTask } from "./actions";
@@ -137,7 +139,12 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
                           ) : (
                             <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">{fill(c.coming, { step: item.step ?? "" })}</span>
                           )}
-                          {canConfirm && item.kind === "live" && item.state === "due" && (
+                          {item.kind === "live" && LIVE_RULES[item.taskNo]?.record && attendanceAccess(user).sees(code) && (
+                            <Link href={`/${locale}/attendance?building=${code}&date=${date}`} className="rounded-full border border-nvs-blue px-4 py-1.5 text-sm">
+                              {c.openRecord}
+                            </Link>
+                          )}
+                          {canConfirm && item.kind === "live" && !LIVE_RULES[item.taskNo]?.record && item.state === "due" && (
                             <form action={confirmTask}>
                               <input type="hidden" name="lang" value={locale} />
                               <input type="hidden" name="building" value={code} />

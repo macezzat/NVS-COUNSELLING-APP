@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { buildXlsx, controlTestSheets } from "../src/lib/setup/test-workbook";
 
 /** Invented test staff (src/lib/auth/test-staff.ts) on the development Supabase project. */
 export const USERS = {
@@ -11,6 +12,10 @@ export const USERS = {
   teacher: "Test Teacher",
   registration: "Test Registration Officer",
   reception: "Test Receptionist",
+  counsellor: "Test Counsellor B7",
+  checker: "Test Attendance Checker",
+  collector: "Test Bus Collector",
+  nurse: "Test Nurse",
 } as const;
 
 /**
@@ -34,5 +39,27 @@ export async function openMenu(page: Page) {
   if ((await button.count()) > 0) {
     await button.click();
     await expect(visible(page.getByRole("button", { name: "Close", exact: true }))).toBeVisible();
+  }
+}
+
+const XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** Today in Bahrain, yyyy-mm-dd. */
+export const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+
+/** Imports the invented year with today as a school day (signed in as Head of Office or app administrator). */
+export async function importTodaySetup(page: Page) {
+  await page.goto("/en/admin/year-setup");
+  await visible(page.getByLabel("Workbook file (.xlsx, up to 5 MB)")).setInputFiles({
+    name: "control-setup.xlsx",
+    mimeType: XLSX,
+    buffer: Buffer.from(buildXlsx(controlTestSheets(today))),
+  });
+  await visible(page.getByRole("button", { name: "Check the workbook" })).click();
+  await expect(byTestId(page, "batch")).toContainText("control-setup.xlsx");
+  const apply = visible(page.getByRole("button", { name: "Apply this import" }));
+  if (await apply.count()) {
+    await apply.click();
+    await expect(byTestId(page, "flash")).toHaveText("The import has been applied.");
   }
 }

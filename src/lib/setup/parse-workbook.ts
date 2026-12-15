@@ -2,6 +2,7 @@ import { isRoleCode, type RoleCode } from "@/lib/auth/permissions";
 import { formatClock, parseClock, schedulesOf, type Schedule } from "@/lib/time/bell";
 import { countSchoolDays } from "./school-days";
 import { isTargetCode, parseNumberList, TARGET_KINDS } from "./targets";
+import { DUTY_CODES, type DutyAssignment, type DutyCode } from "./types";
 import type {
   BellEvent,
   Building,
@@ -25,7 +26,7 @@ import {
 } from "./xlsx";
 
 /**
- * Reads the Annual Setup Workbook (00-FRM-03, v0.1 or v0.2) into a year setup and a list of
+ * Reads the Annual Setup Workbook (00-FRM-03, v0.1 to v0.3) into a year setup and a list of
  * problems. Sheets and columns are found by their names (the workbook forbids renaming them),
  * by the English part of each heading. Pure: no database, no clock.
  */
@@ -39,6 +40,7 @@ export const SHEETS = {
   roles: "Roles",
   targets: "Targets and Rules",
   routine: "Routine - Supervisors",
+  duties: "Duty Schedules",
 } as const;
 
 const YEAR_DATE_CODES = [
@@ -587,6 +589,67 @@ function parseRoutine(data: WorkbookData, out: Collector, bells: BellEvent[], bu
   return items;
 }
 
+/** "Sun", "Sunday", "الأحد" -> 0 */
+const ARABIC_DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+export function weekdayOf(value: string): number | null {
+  const v = value.split(" / ")[0].trim().toLowerCase();
+  const i = WEEKDAYS.findIndex((d) => v.length >= 3 && d.startsWith(v));
+  if (i >= 0) return i;
+  const a = ARABIC_DAYS.findIndex((d) => value.includes(d));
+  return a >= 0 ? a : null;
+}
+
+/**
+ * Sheet Duty Schedules (v0.3): weekly rotas by weekday, e.g. the late-arrival gate duty (LATE_GATE).
+ * Optional: older workbooks import with a warning. Each person must hold a role in this workbook.
+ */
+function parseDuties(data: WorkbookData, out: Collector, year: YearInfo | null, holders: RoleHolder[]): DutyAssignment[] {
+  const sheet = SHEETS.duties;
+  if (!data.has(sheet)) {
+    out.warn(sheet, "no_duty_sheet");
+    return [];
+  }
+  const rows = readTable(data, sheet, ["Duty code", "Day", "Person", "Email"], [], out);
+  if (!rows) return [];
+  const known = new Map(holders.map((h) => [h.email.toLowerCase(), h.name]));
+  const duties: DutyAssignment[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const code = text(r.get("Duty code"))?.toUpperCase() ?? "";
+    if (!(DUTY_CODES as readonly string[]).includes(code)) {
+      out.error(sheet, "duty_unknown", { code }, r.row);
+      continue;
+    }
+    const dayText = text(r.get("Day")) ?? "";
+    const weekday = weekdayOf(dayText);
+    if (weekday === null || year?.weekendDays.includes(weekday)) {
+      out.error(sheet, "duty_bad_day", { value: dayText }, r.row);
+      continue;
+    }
+    const person = text(r.get("Person"));
+    const mail = email(r.get("Email"));
+    if (!mail) {
+      out.warn(sheet, "no_email", { role: code, name: person ?? "" }, r.row);
+      continue;
+    }
+    if (!known.has(mail)) {
+      out.error(sheet, "duty_unknown_person", { email: mail }, r.row);
+      continue;
+    }
+    const key = `${code}|${weekday}|${mail}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    duties.push({ duty: code as DutyCode, weekday, name: known.get(mail)!, email: mail });
+  }
+  if (year) {
+    for (let d = 0; d < 7; d++) {
+      if (year.weekendDays.includes(d)) continue;
+      if (!duties.some((x) => x.duty === "LATE_GATE" && x.weekday === d)) out.warn(sheet, "duty_day_empty", { day: WEEKDAYS[d][0].toUpperCase() + WEEKDAYS[d].slice(1) });
+    }
+  }
+  return duties;
+}
+
 /** The same email with different names keeps the first name and warns. */
 function mergeHolders(holders: RoleHolder[], out: Collector): RoleHolder[] {
   const names = new Map<string, string>();
@@ -612,6 +675,7 @@ export function parseYearSetup(data: WorkbookData): ParseResult {
   const targets = parseTargets(data, out);
   const routine = parseRoutine(data, out, bells, buildings);
   const holders = mergeHolders([...parseRoles(data, out), ...buildingHolders(buildings, out)], out);
+  const duties = parseDuties(data, out, year, holders);
 
   for (const b of buildingsWithCount) {
     const counted = classes.filter((c) => c.buildingCode === b.code).length;
@@ -629,7 +693,7 @@ export function parseYearSetup(data: WorkbookData): ParseResult {
   }
 
   const setup =
-    out.hasErrors || !year ? null : { year, calendar, bells, buildings, classes, targets, routine, holders };
+    out.hasErrors || !year ? null : { year, calendar, bells, buildings, classes, targets, routine, holders, duties };
   return { setup, issues: out.issues };
 }
 

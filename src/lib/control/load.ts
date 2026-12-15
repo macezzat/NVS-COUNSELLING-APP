@@ -6,6 +6,7 @@ import { loadYearSetup } from "@/lib/setup/load";
 import type { Building, YearSetup } from "@/lib/setup/types";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes, schoolToday } from "@/lib/time/school-date";
+import { attendanceConfirmations } from "@/lib/attendance/rules";
 import { type ActiveAlert, type DayItem, dayPlan, isTeachingDay, receives } from "./engine";
 
 export const isoToday = () => schoolToday().toISOString().slice(0, 10);
@@ -40,7 +41,7 @@ export interface BuildingDay {
 /** Buildings a person follows: all for the Head of Office, Principal and school-wide alert roles; otherwise their own. */
 export function followedBuildings(user: CurrentUser, setup: YearSetup): string[] {
   const all = setup.buildings.map((b) => b.code);
-  if (can(user, "control.overview") || user.roles.some((r) => r.buildingCode === null && ["SUBSTITUTIONS", "HR_HEAD"].includes(r.code))) return all;
+  if (can(user, "control.overview") || user.roles.some((r) => r.buildingCode === null && ["SUBSTITUTIONS", "HR_HEAD", "ATT_CHECKER", "BUS_COLLECTOR"].includes(r.code))) return all;
   return all.filter((code) => user.roles.some((r) => r.buildingCode === code));
 }
 
@@ -50,7 +51,7 @@ const monthStart = (date: string) => `${date.slice(0, 7)}-01`;
 export async function loadControlDay(setup: YearSetup, date: string, codes: string[]): Promise<BuildingDay[]> {
   if (!codes.length) return [];
   const supabase = await createClient();
-  const [{ data: confirmations }, { data: absences }] = await Promise.all([
+  const [{ data: confirmations }, { data: absences }, { data: progress }] = await Promise.all([
     supabase
       .from("task_confirmations")
       .select("on_date, building_code, task_no, slot, confirmed_at")
@@ -63,6 +64,7 @@ export async function loadControlDay(setup: YearSetup, date: string, codes: stri
       .in("building_code", codes)
       .gte("on_date", monthStart(date))
       .lte("on_date", date),
+    supabase.rpc("attendance_progress", { p_date: date }),
   ]);
   const minutes = (iso: string) => schoolMinutes(new Date(iso));
   const today = isoToday();
@@ -76,7 +78,8 @@ export async function loadControlDay(setup: YearSetup, date: string, codes: stri
       building,
       confirmations: (confirmations ?? [])
         .filter((c) => c.building_code === building.code && c.on_date === day)
-        .map((c) => ({ taskNo: c.task_no, slot: c.slot, atMinutes: minutes(c.confirmed_at) })),
+        .map((c) => ({ taskNo: c.task_no, slot: c.slot, atMinutes: minutes(c.confirmed_at) }))
+        .concat(day === date ? attendanceConfirmations((progress ?? []).find((p) => p.building_code === building.code), (iso) => (schoolToday(new Date(iso)).toISOString().slice(0, 10) === day ? minutes(iso) : null)) : []),
       absence: absence ? { supervisorAbsent: true, coverAssignedAt: absence.cover_assigned_at && absence.on_date === day ? minutes(absence.cover_assigned_at) : null } : null,
       now: nowFor(day, today, now),
       earlierLateArrivals,

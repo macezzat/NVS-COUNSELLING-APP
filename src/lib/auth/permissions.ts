@@ -25,7 +25,9 @@ export type RoleCode =
   | "BUILDING_SUPERVISOR"
   | "SOCIAL_COUNSELLOR"
   | "TEACHER"
-  | "RECEPTION";
+  | "RECEPTION"
+  | "NURSE"
+  | "CLINIC_HEAD";
 
 export type Action =
   /** Add, deactivate staff and assign roles. */
@@ -36,8 +38,16 @@ export type Action =
   | "building.read"
   /** Create and change a building's supervision records. */
   | "building.write"
-  /** Take the morning register for a building. */
+  /** Take the morning register for a building (bus check, registers, excused absences, late arrivals). */
   | "attendance.take"
+  /** See a building's registers, late arrivals and attendance figures. */
+  | "attendance.read"
+  /** Attendance checker: every class at 8:00, corrections of past days, report to the Head of Office. */
+  | "attendance.check"
+  /** Bus roster collector: confirm each building's bus check (task 20). */
+  | "bus.confirm"
+  /** Open the documents uploaded for excused absences (medical reports and similar). */
+  | "absencedocs.read"
   /** Read the confidential Student Follow-up Register (never exported). */
   | "confidential.read"
   /** Write in the confidential Student Follow-up Register. */
@@ -68,7 +78,15 @@ export interface Subject {
 
 /** Actions each role grants. Building-scoped grants apply only inside their building. */
 export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
-  PRINCIPAL: ["building.read", "staff.manage", "audit.read", "setup.import", "control.overview", "students.read", "guardians.read"],
+  PRINCIPAL: [
+    "building.read",
+    "staff.manage",
+    "audit.read",
+    "setup.import",
+    "control.overview",
+    "students.read", "guardians.read",
+    "attendance.read", "absencedocs.read",
+  ],
   HEAD_SCO: [
     "building.read",
     "building.write",
@@ -81,6 +99,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "control.overview",
     "cover.manage",
     "students.read", "guardians.read",
+    "attendance.read", "attendance.check", "absencedocs.read",
   ],
   CLASSERA_ADMIN: ["staff.manage", "setup.import", "students.manage", "students.read", "guardians.read"],
   BUILDING_SUPERVISOR: [
@@ -90,16 +109,23 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "confidential.read",
     "confidential.write",
     "students.read", "guardians.read",
+    "attendance.read", "absencedocs.read",
   ],
   // Cover staff act for an absent supervisor; their building comes from the cover assignment.
-  COVER_1: ["building.read", "building.write", "attendance.take", "students.read", "guardians.read"],
-  COVER_2: ["building.read", "building.write", "attendance.take", "students.read", "guardians.read"],
-  COVER_3: ["building.read", "building.write", "attendance.take", "students.read", "guardians.read"],
-  SOCIAL_COUNSELLOR: ["building.read", "confidential.read", "confidential.write", "students.read", "guardians.read"],
+  COVER_1: ["building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read"],
+  COVER_2: ["building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read"],
+  COVER_3: ["building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read"],
+  SOCIAL_COUNSELLOR: [
+    "building.read",
+    "confidential.read",
+    "confidential.write",
+    "students.read", "guardians.read",
+    "attendance.read", "absencedocs.read",
+  ],
+  ATT_CHECKER: ["attendance.read", "attendance.check", "absencedocs.read", "students.read"],
   // The checks below get their own narrow screens in later steps.
-  ATT_CHECKER: [],
   CALL_SAMPLER: [],
-  BUS_COLLECTOR: [],
+  BUS_COLLECTOR: ["bus.confirm", "students.read"],
   SAFETY_CHECKER: [],
   HR_HEAD: [],
   UNIT_OWNER_045: [],
@@ -110,6 +136,9 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   DUTY_COORD: [],
   TEACHER: [],
   RECEPTION: ["students.read", "guardians.read"],
+  // Only the documents of excused absences (the students they concern), decided 15 Dec 2026.
+  NURSE: ["absencedocs.read"],
+  CLINIC_HEAD: ["absencedocs.read"],
 };
 
 export const ROLE_CODES = Object.keys(ROLE_ACTIONS) as RoleCode[];

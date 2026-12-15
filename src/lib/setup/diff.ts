@@ -23,9 +23,11 @@ export interface SetupDiff {
   routine: SectionDiff;
   /** Role holders: added (role not held yet) or changed (held by someone else). Nobody is removed. */
   holders: SectionDiff;
+  /** Weekly duty rotas (gate duty and others), one row per duty, weekday and person. */
+  duties: SectionDiff;
 }
 
-export const SECTIONS = ["calendar", "bells", "buildings", "classes", "targets", "routine", "holders"] as const;
+export const SECTIONS = ["calendar", "bells", "buildings", "classes", "targets", "routine", "holders", "duties"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** JSON with keys in sorted order: rows read back from the database (jsonb) come in another key order. */
@@ -80,6 +82,7 @@ export function diffSetup(current: YearSetup | null, next: YearSetup): SetupDiff
     targets: [],
     routine: [],
     holders: [],
+    duties: [],
   };
   const yearFields = current
     ? (Object.keys(next.year) as (keyof YearSetup["year"])[]).filter(
@@ -97,8 +100,16 @@ export function diffSetup(current: YearSetup | null, next: YearSetup): SetupDiff
     targets: diffBy(c.targets, next.targets, (t) => t.code, (t) => ({ ...t, valueNumber: t.valueNumber === null ? null : Number(t.valueNumber) })),
     routine: diffBy(c.routine, next.routine, (r) => String(r.order), (r) => r),
     holders: diffHolders(c.holders, next.holders),
+    duties: diffBy(
+      c.duties ?? [],
+      next.duties ?? [],
+      (d) => `${d.duty} ${DAY_NAMES[d.weekday]}: ${d.email.toLowerCase()}`,
+      () => true,
+    ),
   };
 }
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export const hasChanges = (d: SectionDiff) => d.added.length + d.changed.length + d.removed.length > 0;
 

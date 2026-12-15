@@ -45,6 +45,70 @@ export type Database = {
           { foreignKeyName: "buildings_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
         ];
       };
+      absence_documents: {
+        Row: { academic_year_id: string; content_type: string; covers_from: string; covers_to: string; doc_type: string; file_name: string; id: string; storage_path: string; student_id: string; uploaded_at: string; uploaded_by: string | null };
+        Insert: { academic_year_id: string; content_type: string; covers_from: string; covers_to: string; doc_type: string; file_name: string; id?: string; storage_path: string; student_id: string; uploaded_at?: string; uploaded_by?: string | null };
+        Update: { academic_year_id?: string; content_type?: string; covers_from?: string; covers_to?: string; doc_type?: string; file_name?: string; id?: string; storage_path?: string; student_id?: string; uploaded_at?: string; uploaded_by?: string | null };
+        Relationships: [
+          { foreignKeyName: "absence_documents_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+          { foreignKeyName: "absence_documents_uploaded_by_fkey"; columns: ["uploaded_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      attendance_entries: {
+        Row: { change_reason: string | null; document_id: string | null; excuse_reason: string | null; id: string; late_arrival_id: string | null; register_id: string; status: string; student_id: string; updated_at: string; updated_by: string | null };
+        Insert: { change_reason?: string | null; document_id?: string | null; excuse_reason?: string | null; id?: string; late_arrival_id?: string | null; register_id: string; status: string; student_id: string; updated_at?: string; updated_by?: string | null };
+        Update: { change_reason?: string | null; document_id?: string | null; excuse_reason?: string | null; id?: string; late_arrival_id?: string | null; register_id?: string; status?: string; student_id?: string; updated_at?: string; updated_by?: string | null };
+        Relationships: [
+          { foreignKeyName: "attendance_entries_register_id_fkey"; columns: ["register_id"]; isOneToOne: false; referencedRelation: "attendance_registers"; referencedColumns: ["id"] },
+          { foreignKeyName: "attendance_entries_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+          { foreignKeyName: "attendance_entries_document_id_fkey"; columns: ["document_id"]; isOneToOne: false; referencedRelation: "absence_documents"; referencedColumns: ["id"] },
+          { foreignKeyName: "attendance_entries_late_arrival_id_fkey"; columns: ["late_arrival_id"]; isOneToOne: false; referencedRelation: "late_arrivals"; referencedColumns: ["id"] },
+          { foreignKeyName: "attendance_entries_updated_by_fkey"; columns: ["updated_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      attendance_registers: {
+        Row: { academic_year_id: string; class_code: string; completed_at: string | null; completed_by: string | null; created_at: string; id: string; on_date: string };
+        Insert: { academic_year_id: string; class_code: string; completed_at?: string | null; completed_by?: string | null; created_at?: string; id?: string; on_date: string };
+        Update: { academic_year_id?: string; class_code?: string; completed_at?: string | null; completed_by?: string | null; created_at?: string; id?: string; on_date?: string };
+        Relationships: [
+          { foreignKeyName: "attendance_registers_completed_by_fkey"; columns: ["completed_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      attendance_reports: {
+        Row: { academic_year_id: string; id: string; on_date: string; reported_at: string; reported_by: string | null };
+        Insert: { academic_year_id: string; id?: string; on_date: string; reported_at?: string; reported_by?: string | null };
+        Update: { academic_year_id?: string; id?: string; on_date?: string; reported_at?: string; reported_by?: string | null };
+        Relationships: [
+          { foreignKeyName: "attendance_reports_reported_by_fkey"; columns: ["reported_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      bus_checks: {
+        Row: { academic_year_id: string; building_code: string; completed_at: string | null; completed_by: string | null; confirmed_at: string | null; confirmed_by: string | null; id: string; on_date: string };
+        Insert: { academic_year_id: string; building_code: string; completed_at?: string | null; completed_by?: string | null; confirmed_at?: string | null; confirmed_by?: string | null; id?: string; on_date: string };
+        Update: { academic_year_id?: string; building_code?: string; completed_at?: string | null; completed_by?: string | null; confirmed_at?: string | null; confirmed_by?: string | null; id?: string; on_date?: string };
+        Relationships: [
+          { foreignKeyName: "bus_checks_completed_by_fkey"; columns: ["completed_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "bus_checks_confirmed_by_fkey"; columns: ["confirmed_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      duty_assignments: {
+        Row: { academic_year_id: string; duty: string; id: string; staff_id: string; weekday: number };
+        Insert: { academic_year_id: string; duty: string; id?: string; staff_id: string; weekday: number };
+        Update: { academic_year_id?: string; duty?: string; id?: string; staff_id?: string; weekday?: number };
+        Relationships: [
+          { foreignKeyName: "duty_assignments_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      late_arrivals: {
+        Row: { academic_year_id: string; arrived_at: string; brought_by: string; cancel_reason: string | null; cancelled_at: string | null; cancelled_by: string | null; id: string; on_date: string; parent_informed: boolean; previous_status: string | null; reason_code: string; reason_text: string | null; recorded_at: string; recorded_by: string | null; student_id: string };
+        Insert: { academic_year_id: string; arrived_at: string; brought_by: string; cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by?: string | null; id?: string; on_date: string; parent_informed: boolean; previous_status?: string | null; reason_code: string; reason_text?: string | null; recorded_at?: string; recorded_by?: string | null; student_id: string };
+        Update: { academic_year_id?: string; arrived_at?: string; brought_by?: string; cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by?: string | null; id?: string; on_date?: string; parent_informed?: boolean; previous_status?: string | null; reason_code?: string; reason_text?: string | null; recorded_at?: string; recorded_by?: string | null; student_id?: string };
+        Relationships: [
+          { foreignKeyName: "late_arrivals_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+          { foreignKeyName: "late_arrivals_recorded_by_fkey"; columns: ["recorded_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "late_arrivals_cancelled_by_fkey"; columns: ["cancelled_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
       bus_routes: {
         Row: { academic_year_id: string; code: string; id: string; name_ar: string; name_en: string; notes: string | null };
         Insert: { academic_year_id: string; code: string; id?: string; name_ar: string; name_en: string; notes?: string | null };
@@ -199,6 +263,37 @@ export type Database = {
       apply_student_import: { Args: { p_batch: string }; Returns: Json };
       save_student: { Args: { p_student_no: string | null; p_data: Json }; Returns: string };
       classes_with_students: { Args: { p_year: string }; Returns: string[] };
+      save_register: { Args: { p_class: string; p_date: string; p_entries: Json; p_complete: boolean; p_change_reason: string | null }; Returns: string | null };
+      save_bus_check: { Args: { p_building: string; p_entries: Json; p_complete: boolean }; Returns: string | null };
+      confirm_bus_roster: { Args: { p_building: string }; Returns: string };
+      record_late_arrival: {
+        Args: { p_student: string; p_arrived: string; p_reason: string; p_reason_text: string | null; p_brought_by: string; p_parent_informed: boolean };
+        Returns: string;
+      };
+      cancel_late_arrival: { Args: { p_id: string; p_reason: string }; Returns: undefined };
+      late_guardians: { Args: { p_student: string }; Returns: { guardian_no: number; name: string; relation: string }[] };
+      add_absence_document: {
+        Args: { p_student: string; p_from: string; p_to: string; p_type: string; p_path: string; p_file_name: string; p_content_type: string };
+        Returns: string;
+      };
+      log_document_view: { Args: { p_document: string }; Returns: string };
+      attendance_progress: {
+        Args: { p_date: string };
+        Returns: {
+          building_code: string;
+          classes: number;
+          completed: number;
+          last_completed_at: string | null;
+          bus_students: number;
+          bus_completed_at: string | null;
+          bus_confirmed_at: string | null;
+        }[];
+      };
+      report_attendance: { Args: Record<PropertyKey, never>; Returns: string };
+      bus_absentees: {
+        Args: Record<PropertyKey, never>;
+        Returns: { building_code: string; student_no: string; name_en: string; name_ar: string; class_code: string; route_code: string | null }[];
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

@@ -6,6 +6,7 @@ import { otherLocale } from "@/i18n/locales";
 import { signOut } from "@/lib/auth/actions";
 import { buildingsFor, can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
+import { attendanceAccess, onGateDuty } from "@/lib/attendance/load";
 import { myAlerts } from "@/lib/control/load";
 import { LanguageSwitch } from "../LanguageSwitch";
 import { MobileMenu } from "./MobileMenu";
@@ -25,6 +26,12 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   const items: NavItem[] = [{ href: `/${locale}`, label: t.nav.home }];
   if (user.roles.some((r) => r.buildingCode !== null) || can(user, "control.overview")) items.push({ href: `/${locale}/today`, label: t.nav.today });
   items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open });
+  const attendance = attendanceAccess(user);
+  if (attendance.any) items.push({ href: `/${locale}/attendance`, label: t.nav.attendance });
+  if (buildingsFor(user, "attendance.take").length > 0 || (await onGateDuty(user))) items.push({ href: `/${locale}/late`, label: t.nav.late });
+  if (attendance.schoolWide) items.push({ href: `/${locale}/attendance/check`, label: t.nav.attendanceCheck });
+  if (can(user, "bus.confirm")) items.push({ href: `/${locale}/attendance/bus`, label: t.nav.busRosters });
+  if (buildingsFor(user, "absencedocs.read").length > 0) items.push({ href: `/${locale}/attendance/documents`, label: t.nav.absenceDocs });
   if (can(user, "control.overview")) items.push({ href: `/${locale}/control`, label: t.nav.control });
   if (can(user, "cover.manage")) items.push({ href: `/${locale}/admin/cover`, label: t.nav.cover });
   if (can(user, "students.read") || buildingsFor(user, "students.read").length > 0) items.push({ href: `/${locale}/students`, label: t.nav.students });
@@ -51,7 +58,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
         <Link href={`/${locale}`} className="mb-8 block px-2">
           <Image src="/brand/logo-horizontal-negative.png" alt={t.app.school} width={2421} height={372} className="h-auto w-[200px]" priority />
         </Link>
-        <nav aria-label={t.nav.menu} className="flex-1">
+        <nav aria-label={t.nav.menu} className="min-h-0 flex-1 overflow-y-auto [scrollbar-color:rgb(255_255_255/0.3)_transparent] [scrollbar-width:thin]">
           <NavLinks items={items} />
         </nav>
         <div className="space-y-3 border-t border-white/15 pt-4">

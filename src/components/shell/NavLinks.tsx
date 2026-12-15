@@ -8,12 +8,14 @@ export type NavItem = { href: string; label: string; count?: number };
 /** Side menu links on navy; the current page is shown as a lighter pill. */
 export function NavLinks({ items }: { items: NavItem[] }) {
   const pathname = usePathname() ?? "/";
+  // Home is "/en" or "/ar": only exact match. Other sections also match their sub-pages; the
+  // longest match wins ("/en/attendance/check" is its own entry, not "/en/attendance").
+  const matches = items.filter(({ href }) => pathname === href || (href.split("/").length > 2 && pathname.startsWith(`${href}/`)));
+  const current = matches.sort((a, b) => b.href.length - a.href.length)[0]?.href;
   return (
     <ul className="space-y-1">
       {items.map((item) => {
-        // Home is "/en" or "/ar": only exact match. Other sections also match their sub-pages.
-        const home = item.href.split("/").length === 2;
-        const active = home ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = item.href === current;
         return (
           <li key={item.href}>
             <Link

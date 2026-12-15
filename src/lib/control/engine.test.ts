@@ -48,6 +48,7 @@ describe("daily task list", () => {
     expect(items.filter((i) => i.kind === "live").map((i) => `${i.taskNo}${i.slot ? ":" + i.slot : ""}@${clock(i.startMinutes)}`)).toEqual([
       "17@06:45",
       "18@07:15",
+      "22@08:00",
       "25:P1_END@08:20",
       "26:BRK_START@09:10",
       "25:P4_END@11:20",

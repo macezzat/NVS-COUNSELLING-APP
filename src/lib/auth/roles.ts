@@ -3,7 +3,7 @@ import type { RoleCode } from "./permissions";
 /**
  * Role names, English and Arabic. Codes and names from sheet Roles (00-FRM-03), with the
  * Classera wording replaced by the app; plus the phase 1 roles. The Arabic names of
- * BUILDING_SUPERVISOR, SOCIAL_COUNSELLOR, TEACHER, RECEPTION and CLASSERA_ADMIN await the
+ * BUILDING_SUPERVISOR, SOCIAL_COUNSELLOR, TEACHER, RECEPTION, CLASSERA_ADMIN, NURSE and CLINIC_HEAD await the
  * Principal's check. Written to the database by supabase/reference/roles.sql (npm run gen:reference).
  */
 export const ROLE_NAMES: Record<RoleCode, { en: string; ar: string }> = {
@@ -28,4 +28,6 @@ export const ROLE_NAMES: Record<RoleCode, { en: string; ar: string }> = {
   SOCIAL_COUNSELLOR: { en: "Social counsellor", ar: "الأخصائي الاجتماعي" },
   TEACHER: { en: "Teacher", ar: "المعلم" },
   RECEPTION: { en: "Reception", ar: "الاستقبال" },
+  NURSE: { en: "School nurse", ar: "ممرض المدرسة" },
+  CLINIC_HEAD: { en: "Head of the clinic", ar: "رئيس العيادة المدرسية" },
 };

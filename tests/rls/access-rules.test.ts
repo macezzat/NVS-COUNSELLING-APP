@@ -7,7 +7,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
-import { buildXlsx, inventedSheets } from "@/lib/setup/test-workbook";
+import { buildXlsx, controlTestSheets, inventedSheets } from "@/lib/setup/test-workbook";
 import type { Database, Json } from "@/lib/supabase/types";
 
 config({ path: ".env.development.local", quiet: true });
@@ -311,5 +311,177 @@ describe("students, guardians and bus routes", () => {
       .single();
     expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error?.message).toBe("class_has_students");
     expect(((await head.from("classes").select("code").eq("code", "6A")).data ?? []).length).toBe(1);
+  });
+});
+
+describe("attendance (registers, late arrivals, bus checks, absence documents)", () => {
+  const CHECKER = "checker@nvs-dev.test";
+  const COLLECTOR = "bus.collector@nvs-dev.test";
+  const NURSE = "nurse@nvs-dev.test";
+  const COUNSELLOR = "counsellor.b7@nvs-dev.test"; // on the invented gate rota every school day
+  const RECEPTION = "reception@nvs-dev.test";
+  const NO_ACCESS = "substitutions@nvs-dev.test";
+  const TABLES = ["attendance_registers", "attendance_entries", "late_arrivals", "absence_documents", "bus_checks", "attendance_reports"] as const;
+  const PDF = new TextEncoder().encode("%PDF-1.4\n% Invented medical note for tests\n%%EOF\n");
+  const clockNow = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bahrain", timeStyle: "short" }).format(new Date());
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+  const dayBefore = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
+  let yearId = "";
+  let inB7 = ""; // a student of 1A (Building 7)
+  let inB6 = ""; // a student of 5A (Building 6)
+  let path = "";
+  let documentId = "";
+
+  beforeAll(async () => {
+    // Today is a school day in the invented year, with the gate rota.
+    const { setup } = readYearSetup(buildXlsx(controlTestSheets(today)));
+    const { data: batch } = await head
+      .from("import_batches")
+      .insert({ file_name: "rls-attendance.xlsx", file_sha256: "0".repeat(64), year_name: setup!.year.name, has_errors: false, issues: [], setup: JSON.parse(JSON.stringify(setup)) })
+      .select("id")
+      .single();
+    expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error).toBeNull();
+    yearId = (await head.from("academic_years").select("id").eq("is_current", true).single()).data!.id;
+    // A pupil of its own for each run, so earlier runs of the day do not matter.
+    const reg = await as("registration@nvs-dev.test");
+    const add = async (classCode: string) => {
+      const { data: no, error } = await reg.rpc("save_student", {
+        p_student_no: null,
+        p_data: { nameEn: `RLS Attendance ${classCode} ${Date.now().toString(36)}`, nameAr: "طالب اختبار الحضور", classCode, bus: false, status: "enrolled", guardians: [] },
+      });
+      expect(error).toBeNull();
+      return (await head.from("students").select("id").eq("student_no", no as string).single()).data!.id;
+    };
+    inB7 = await add("1A");
+    inB6 = await add("5A");
+  });
+
+  it("signed-out visitors and staff without an attendance role read nothing and write nothing", async () => {
+    for (const c of [anon(), await as(NO_ACCESS), await as(RECEPTION)]) {
+      for (const table of TABLES) {
+        const { data, error } = await c.from(table).select("*").limit(1);
+        expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+      }
+      expect((await c.rpc("save_register", { p_class: "1A", p_date: today, p_entries: [], p_complete: false, p_change_reason: null })).error).not.toBeNull();
+      expect((await c.rpc("record_late_arrival", { p_student: inB7, p_arrived: "07:20", p_reason: "HOME", p_reason_text: null, p_brought_by: "ALONE", p_parent_informed: true })).error).not.toBeNull();
+      expect((await c.rpc("report_attendance")).error).not.toBeNull();
+      expect((await c.rpc("bus_absentees")).error).not.toBeNull();
+    }
+  });
+
+  it("a supervisor takes only their own building's registers, through the function only", async (ctx) => {
+    const c = await as(SUPERVISOR);
+    const other = { p_class: "5A", p_date: today, p_entries: [{ student: inB6, status: "absent" }], p_complete: false, p_change_reason: "RLS test" };
+    expect((await c.rpc("save_register", other)).error?.message).toBe("not_authorised");
+    expect((await c.from("attendance_registers").insert({ academic_year_id: yearId, on_date: today, class_code: "1A" })).error).not.toBeNull();
+    expect((await c.rpc("save_register", { ...other, p_class: "1A", p_date: dayBefore(today, -1) })).error).not.toBeNull(); // tomorrow
+    if (clockNow < "07:30") ctx.skip();
+
+    const args = (status: string, reason: string, change: string | null) => ({
+      p_class: "1A", p_date: today, p_entries: [{ student: inB7, status, reason }], p_complete: false, p_change_reason: change,
+    });
+    expect((await c.rpc("save_register", args("excused", "", null))).error?.message).toBe("excuse_reason_required");
+    expect((await c.rpc("save_register", args("late", "", null))).error?.message).toBe("status_invalid");
+    expect((await c.rpc("save_register", args("absent", "", null))).error).toBeNull();
+    if (clockNow > "08:00") {
+      expect((await c.rpc("save_register", args("present", "", null))).error?.message).toBe("change_reason_required");
+    }
+    expect((await c.rpc("save_register", args("excused", "Invented fever", "Parent called"))).error).toBeNull();
+    const { data: entries } = await c.from("attendance_entries").select("student_id, status, excuse_reason").eq("student_id", inB7);
+    expect(entries).toEqual([{ student_id: inB7, status: "excused", excuse_reason: "Invented fever" }]);
+    expect((await c.from("attendance_entries").update({ status: "present" }).eq("student_id", inB7).select("id")).data ?? []).toEqual([]);
+    // Every register entry they can read is in their own building.
+    const { data: registers } = await c.from("attendance_registers").select("class_code");
+    expect(registers!.every((r) => r.class_code === "1A")).toBe(true);
+  });
+
+  it("the attendance checker sees and corrects every building and reports", async (ctx) => {
+    if (clockNow < "07:30") ctx.skip();
+    const c = await as(CHECKER);
+    const { error } = await c.rpc("save_register", { p_class: "5A", p_date: today, p_entries: [{ student: inB6, status: "absent" }], p_complete: false, p_change_reason: "RLS test" });
+    expect(error).toBeNull();
+    const { data } = await c.from("attendance_registers").select("class_code").eq("on_date", today);
+    const seen = data!.map((r) => r.class_code);
+    for (const code of ["1A", "5A"]) expect(seen).toContain(code);
+    expect((await c.rpc("report_attendance")).error).toBeNull();
+    expect((await (await as(SUPERVISOR)).rpc("report_attendance")).error?.message).toBe("not_authorised");
+  });
+
+  it("gate duty records students of every building today, without seeing phones or registers of other buildings", async (ctx) => {
+    if (clockNow < "07:30") ctx.skip();
+    const gate = await as(COUNSELLOR);
+    const args = { p_student: inB6, p_arrived: "07:20", p_reason: "TRAFFIC", p_reason_text: null, p_brought_by: "ALONE", p_parent_informed: true };
+    expect((await gate.rpc("record_late_arrival", { ...args, p_arrived: "07:15" })).error?.message).toBe("not_late");
+    expect((await gate.rpc("record_late_arrival", { ...args, p_arrived: "23:59" })).error?.message).toBe("time_invalid");
+    expect((await gate.rpc("record_late_arrival", { ...args, p_reason: "OTHER" })).error?.message).toBe("reason_required");
+    const { data: id, error } = await gate.rpc("record_late_arrival", args);
+    expect(error).toBeNull();
+    expect((await gate.rpc("record_late_arrival", args)).error?.message).toBe("already_recorded");
+    expect((await gate.rpc("late_guardians", { p_student: inB6 })).error).toBeNull();
+    const { data: guardians } = await gate.from("student_guardians").select("student_id, students!inner(student_enrolments!inner(class_code))");
+    expect((guardians ?? []).every((g) => g.students.student_enrolments.every((e) => e.class_code === "1A"))).toBe(true);
+    expect((await gate.from("attendance_entries").select("id").eq("student_id", inB6)).data ?? []).toEqual([]);
+
+    // A supervisor who is not on the rota may not record another building's student.
+    const sup = await as(SUPERVISOR);
+    expect((await sup.rpc("record_late_arrival", args)).error?.message).toBe("not_authorised");
+    expect((await sup.rpc("cancel_late_arrival", { p_id: id!, p_reason: "x" })).error?.message).toBe("not_authorised");
+
+    const status = async () => (await head.from("attendance_entries").select("status").eq("student_id", inB6).single()).data?.status;
+    expect(await status()).toBe("late");
+    expect((await gate.rpc("cancel_late_arrival", { p_id: id!, p_reason: "RLS test" })).error).toBeNull();
+    expect(await status()).toBe("absent"); // as the checker had marked
+  });
+
+  it("documents: uploaded for the own building only, opened by the approved roles only, every opening logged", async () => {
+    const sup = await as(SUPERVISOR);
+    path = `${yearId}/${inB7}/${crypto.randomUUID()}.pdf`;
+    const store = (c: Client) => c.storage.from("absence-documents");
+    const pdf = { contentType: "application/pdf" };
+    expect((await store(sup).upload(`${yearId}/${inB6}/${crypto.randomUUID()}.pdf`, PDF, pdf)).error).not.toBeNull();
+    expect((await store(await as(RECEPTION)).upload(`${yearId}/${inB7}/${crypto.randomUUID()}.pdf`, PDF, pdf)).error).not.toBeNull();
+    expect((await store(sup).upload(path, PDF, pdf)).error).toBeNull();
+    const record = { p_student: inB7, p_from: today, p_to: today, p_type: "medical", p_path: path, p_file_name: "invented.pdf", p_content_type: "application/pdf" };
+    expect((await sup.rpc("add_absence_document", { ...record, p_student: inB6 })).error).not.toBeNull();
+    expect((await sup.rpc("add_absence_document", { ...record, p_to: dayBefore(today, 3) })).error?.message).toBe("dates_invalid");
+    const { data: id, error } = await sup.rpc("add_absence_document", record);
+    expect(error).toBeNull();
+    documentId = id!;
+    // A recorded document cannot be deleted, even by the person who uploaded it.
+    await store(sup).remove([path]);
+
+    for (const email of [NURSE, COUNSELLOR, CHECKER, SUPERVISOR, "principal@nvs-dev.test"]) {
+      const c = await as(email);
+      expect((await c.rpc("log_document_view", { p_document: documentId })).data, email).toBe(path);
+      expect((await store(c).download(path)).error, email).toBeNull();
+    }
+    for (const c of [anon(), await as(RECEPTION), await as(NO_ACCESS), await as(COLLECTOR)]) {
+      expect((await c.rpc("log_document_view", { p_document: documentId })).error).not.toBeNull();
+      expect((await store(c).download(path)).error).not.toBeNull();
+      expect((await c.from("absence_documents").select("id")).data ?? []).toEqual([]);
+    }
+    const { data: views } = await head.from("audit_log").select("id").eq("entity", "absence_documents").eq("entity_id", documentId).eq("action", "view");
+    expect(views!.length).toBe(5);
+  });
+
+  it("the nurse sees only students with documents, and no registers", async () => {
+    const nurse = await as(NURSE);
+    const { data: students } = await nurse.from("students").select("id");
+    const { data: docs } = await nurse.from("absence_documents").select("student_id");
+    const allowed = new Set(docs!.map((d) => d.student_id));
+    expect(students!.length).toBeGreaterThan(0);
+    expect(students!.every((s) => allowed.has(s.id))).toBe(true);
+    expect((await nurse.from("attendance_entries").select("id").limit(1)).data ?? []).toEqual([]);
+    expect((await nurse.from("guardians").select("id").limit(1)).data ?? []).toEqual([]);
+  });
+
+  it("only the bus roster collector confirms a roster, after the building completed it", async () => {
+    expect((await (await as(SUPERVISOR)).rpc("confirm_bus_roster", { p_building: "B6" })).error?.message).toBe("not_authorised");
+    const collector = await as(COLLECTOR);
+    expect((await collector.rpc("confirm_bus_roster", { p_building: "B7" })).error?.message).toBe("bus_check_open"); // no bus students
+    expect((await collector.rpc("save_bus_check", { p_building: "B6", p_entries: [], p_complete: true })).error?.message).toBe("not_authorised");
+    expect((await collector.rpc("bus_absentees")).error).toBeNull();
+    expect((await collector.from("attendance_entries").select("id").limit(1)).data ?? []).toEqual([]);
   });
 });

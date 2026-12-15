@@ -58,6 +58,8 @@ describe("invented workbook", () => {
     expect(setup?.holders).toEqual([
       { roleCode: "HEAD_SCO", buildingCode: null, name: "Test Head of Office", email: "head.office@nvs-dev.test" },
       { roleCode: "ATT_CHECKER", buildingCode: null, name: "Test Checker", email: "checker@nvs-dev.test" },
+      { roleCode: "BUS_COLLECTOR", buildingCode: null, name: "Test Bus Collector", email: "bus.collector@nvs-dev.test" },
+      { roleCode: "NURSE", buildingCode: null, name: "Test Nurse", email: "nurse@nvs-dev.test" },
       { roleCode: "BUILDING_SUPERVISOR", buildingCode: "B6", name: "Ms. Test Six", email: "supervisor.b6@nvs-dev.test" },
       { roleCode: "BUILDING_SUPERVISOR", buildingCode: "B7", name: "Ms. Test Seven", email: "supervisor.b7@nvs-dev.test" },
       { roleCode: "SOCIAL_COUNSELLOR", buildingCode: "B7", name: "Ms. Test Counsellor", email: "counsellor.b7@nvs-dev.test" },
@@ -142,7 +144,10 @@ describe("warnings that do not stop the import", () => {
     expect(codes(r.issues, "warning")).toEqual(expect.arrayContaining(["unknown_target", "missing_target"]));
   });
   it("supervisors without an email column (workbook v0.1)", () => {
-    const r = parse((s) => s.Buildings.forEach((cells) => cells.splice(8)));
+    const r = parse((s) => {
+      delete s["Duty Schedules"];
+      s.Buildings.forEach((cells) => cells.splice(8));
+    });
     expect(r.setup?.holders.filter((h) => h.roleCode === "BUILDING_SUPERVISOR")).toEqual([]);
     expect(r.issues).toContainEqual(expect.objectContaining({ code: "no_email", params: { role: "BUILDING_SUPERVISOR B7", name: "Ms. Test Seven" } }));
   });
@@ -162,8 +167,37 @@ describe("school days", () => {
   });
 });
 
+describe("Duty Schedules sheet (v0.3)", () => {
+  it("reads the late-arrival gate duty by weekday, in English or Arabic day names", () => {
+    const { setup, issues } = parse((s) => (s["Duty Schedules"][4][1] = "الأحد"));
+    expect(codes(issues, "error")).toEqual([]);
+    expect(setup?.duties).toHaveLength(5);
+    expect(setup?.duties[0]).toEqual({ duty: "LATE_GATE", weekday: 0, name: "Ms. Test Counsellor", email: "counsellor.b7@nvs-dev.test" });
+    expect(codes(issues, "warning")).not.toContain("duty_day_empty");
+  });
+  it("is optional: an older workbook imports with a warning and no rota", () => {
+    const { setup, issues } = parse((s) => delete s["Duty Schedules"]);
+    expect(setup?.duties).toEqual([]);
+    expect(codes(issues, "warning")).toContain("no_duty_sheet");
+    expect(codes(issues, "error")).toEqual([]);
+  });
+  it("refuses unknown duties, weekend days and people without a role in the workbook", () => {
+    const r = parse((s) => {
+      s["Duty Schedules"][4][0] = "LUNCH";
+      s["Duty Schedules"][5][1] = "Friday";
+      s["Duty Schedules"][6][3] = "stranger@nvs-dev.test";
+    });
+    expect(codes(r.issues, "error")).toEqual(["duty_unknown", "duty_bad_day", "duty_unknown_person"]);
+    expect(r.setup).toBeNull();
+  });
+  it("warns about a school day with nobody on gate duty", () => {
+    const r = parse((s) => s["Duty Schedules"].splice(8, 1));
+    expect(r.issues).toContainEqual(expect.objectContaining({ code: "duty_day_empty", params: { day: "Thursday" } }));
+  });
+});
+
 describe("the real Annual Setup Workbook (structure only)", () => {
-  for (const version of ["v0.1", "v0.2"]) {
+  for (const version of ["v0.1", "v0.2", "v0.3"]) {
     it(`${version} reads with no errors and 180 school days`, () => {
       const bytes = new Uint8Array(readFileSync(`docs/spec/workflow/00-FRM-03 NVS Annual Setup Workbook 2026-27 ${version}.xlsx`));
       const data = readWorkbook(bytes);

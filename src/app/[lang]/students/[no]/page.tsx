@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { StudentHistory } from "@/components/attendance/StudentHistory";
 import { PageLoading } from "@/components/PageLoading";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { StudentForm } from "@/components/students/StudentForm";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
+import { attendanceAccess } from "@/lib/attendance/load";
 import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
@@ -131,6 +133,13 @@ async function StudentContent({ params, searchParams }: PageProps<"/[lang]/stude
                 </ul>
               )}
             </LeafCard>
+            {attendanceAccess(user).sees(student.buildingCode) && (
+              <StudentHistory
+                yearId={current.yearId}
+                studentNo={student.no}
+                opensDocs={can(user, "absencedocs.read", { buildingCode: student.buildingCode })}
+              />
+            )}
           </>
         )}
       </main>
