@@ -9,6 +9,7 @@ import { type BellTable, type Schedule, eventTime, schedulesOf } from "@/lib/tim
 import {
   type AlertStep,
   type At,
+  CASE_TASK,
   COMING,
   COVER_RULE,
   COVER_TASK,
@@ -50,7 +51,7 @@ export interface DayItem {
   schedule: Schedule | null;
   titleEn: string;
   titleAr: string;
-  kind: "live" | "coming" | "cover";
+  kind: "live" | "coming" | "cover" | "case";
   /** Start of the routine row (period changes, breaks); otherwise the deadline. */
   startMinutes: number;
   dueMinutes: number;
@@ -58,9 +59,32 @@ export interface DayItem {
   doneMinutes: number | null;
   /** null for tasks whose form arrives in a later step. */
   state: TaskState | null;
+  /** The follow-up case (kind "case"). */
+  case?: CaseInfo;
   /** Build step that brings the task's form (kind "coming"). */
   step?: number;
   alerts: ActiveAlert[];
+}
+
+export interface CaseInfo {
+  id: string;
+  kind: string;
+  reached: number;
+  term: number;
+  studentNo: string;
+  nameEn: string;
+  nameAr: string;
+  classCode: string;
+}
+
+/** An attendance follow-up case: when it opened and when its parent contacts were complete (Bahrain time). */
+export interface DayCase extends CaseInfo {
+  openedOn: string;
+  openedAt: number;
+  doneOn: string | null;
+  doneAt: number | null;
+  /** The last absence limit (7) or the long absence limit (10): tell the Principal. */
+  toPrincipal: boolean;
 }
 
 export interface DayInput {
@@ -69,6 +93,8 @@ export interface DayInput {
   building: Pick<Building, "code" | "schedule" | "hasBus">;
   confirmations: Confirmation[];
   absence: DayAbsence | null;
+  /** Follow-up cases of the building (task 24). */
+  cases?: DayCase[];
   /**
    * Minutes after midnight now, for this date: Infinity for a past day, -Infinity for a future day.
    */
@@ -98,6 +124,75 @@ export function taskState(dueMinutes: number, missedMinutes: number, doneMinutes
   if (doneMinutes !== null && doneMinutes <= missedMinutes) return doneMinutes <= dueMinutes ? "done_on_time" : "done_late";
   if (excused) return "excused";
   return now >= missedMinutes ? "missed" : "due";
+}
+
+/** "S00001_ABS3", "S00001_LATE3T1": the case's part of an alert key. */
+const CASE_CODE: Record<string, string> = { absence: "ABS", excused: "EXC", late: "LATE", long: "LONG" };
+export const caseSlot = (c: CaseInfo) => `${c.studentNo}_${CASE_CODE[c.kind]}${c.reached}${c.term ? `T${c.term}` : ""}`;
+
+type CaseContext = Pick<DayInput, "setup" | "building">;
+const caseTimes = ({ setup, building }: CaseContext) => {
+  const table = bellTable(setup.bells);
+  const schedules = schedulesOf(building.schedule);
+  return {
+    missed: timeFor(table, schedules, MISSED_AT, "latest"),
+    start: timeFor(table, schedules, { event: "DAY_START", offset: 0 }, "earliest") ?? 0,
+  };
+};
+
+/**
+ * The school day a case belongs to: the day it opened, or the next school day when it opened after
+ * 3:30 pm or on a day without school (a correction of an earlier register).
+ */
+export function caseDay(c: Pick<DayCase, "openedOn" | "openedAt">, ctx: CaseContext): { date: string; at: number } | null {
+  const { missed, start } = caseTimes(ctx);
+  if (missed === null) return null;
+  if (isTeachingDay(c.openedOn, ctx.setup) && c.openedAt < missed) return { date: c.openedOn, at: c.openedAt };
+  for (const d = new Date(`${c.openedOn}T00:00:00Z`); ; ) {
+    d.setUTCDate(d.getUTCDate() + 1);
+    const date = d.toISOString().slice(0, 10);
+    if (date > ctx.setup.year.lastDay) return null;
+    if (isTeachingDay(date, ctx.setup)) return { date, at: start };
+  }
+}
+
+/** A case on one day's list: from the day it opened until its parent contacts are made. */
+export function caseItem(date: string, c: DayCase, ctx: CaseContext, now: number): DayItem | null {
+  const day = caseDay(c, ctx);
+  const { missed, start } = caseTimes(ctx);
+  if (!day || missed === null || day.date > date || (c.doneOn && c.doneOn < date)) return null;
+  const first = day.date === date;
+  const doneAt = c.doneOn === date ? c.doneAt : null;
+  const state: TaskState = doneAt !== null ? (first && doneAt <= missed ? "done_on_time" : "done_late") : first && now < missed ? "due" : "missed";
+  const from = first ? day.at : start;
+  const slot = caseSlot(c);
+  // The key carries the day the case opened, so an acknowledged alert stays acknowledged.
+  const alert = (level: AlertStep["level"], to: Recipient[], atMinutes: number, tag = ""): ActiveAlert => ({
+    key: `${day.date}|${ctx.building.code}|${CASE_TASK}|${slot}|L${level}${tag}`, taskNo: CASE_TASK, slot, level, to, atMinutes,
+  });
+  const alerts: ActiveAlert[] = [];
+  if (isOpen(state) && now >= from) alerts.push(alert(1, ["assignee", "SOCIAL_COUNSELLOR"], from));
+  if (state === "missed" && now >= from) alerts.push(alert(2, ["HEAD_SCO"], first ? missed : from));
+  const t = taskInfo(CASE_TASK);
+  return {
+    taskNo: CASE_TASK, slot, schedule: null, titleEn: t.titleEn, titleAr: t.titleAr, kind: "case", case: c,
+    startMinutes: from, dueMinutes: missed, missedMinutes: missed, doneMinutes: doneAt, state, alerts,
+  };
+}
+
+/**
+ * Cases the Principal is told about at once (and the Head of Office for a long absence), whether or
+ * not the supervisor and counsellor have already acted. Shown until acknowledged.
+ */
+export function caseNotices(date: string, c: DayCase, ctx: CaseContext, now: number): { item: DayItem; alerts: ActiveAlert[]; day: string } | null {
+  const day = caseDay(c, ctx);
+  if (!c.toPrincipal || !day || day.date > date || (day.date === date && now < day.at)) return null;
+  const item = caseItem(date, c, ctx, now) ?? { ...caseItem(day.date, { ...c, doneOn: null, doneAt: null }, ctx, Infinity)!, state: "done_on_time" as const, alerts: [] };
+  const slot = caseSlot(c);
+  const alert = (level: AlertStep["level"], to: Recipient[], tag: string): ActiveAlert => ({
+    key: `${day.date}|${ctx.building.code}|${CASE_TASK}|${slot}|L${level}${tag}`, taskNo: CASE_TASK, slot, level, to, atMinutes: item.startMinutes,
+  });
+  return { item, day: day.date, alerts: [alert(3, ["PRINCIPAL"], ""), ...(c.kind === "long" ? [alert(2, ["HEAD_SCO"], "n")] : [])] };
 }
 
 const isOpen = (s: TaskState | null) => s === "due" || s === "missed";
@@ -171,6 +266,12 @@ export function dayPlan(input: DayInput): DayItem[] {
   if (input.absence?.supervisorAbsent) {
     const due = timeFor(table, schedules, COVER_RULE.due, "earliest");
     if (due !== null) add(COVER_TASK, "", null, due, due, COVER_RULE.alerts, input.absence.coverAssignedAt, false, "cover");
+  }
+
+  // Task 24: the attendance follow-up cases.
+  for (const c of input.cases ?? []) {
+    const item = caseItem(date, c, input, now);
+    if (item) items.push(item);
   }
 
   // Tasks whose form comes in a later step: on the timeline, no state and no alerts yet.

@@ -40,3 +40,13 @@ The Counselling Office app (Claude Code handover pack, `NVS-Counselling-App hand
 
 ## Decision 11 Dec 2026, 14:34: early leave belongs to the social counsellors
 Parent goes to reception; receptionist calls the social counsellor on early-leave duty (counsellors' daily early-leave schedule); counsellor attends within 10-15 minutes (mandatory); counsellor checks the reason (must be valid: formal appointment, with proof), approves and records it; the building supervisor must be informed. Added to the app requirements (handover pack) and as a supervisor task in 06-REF-01 v1.1 (supervisor informed, escorts the student to reception). To include in the counsellors' workflow (00-FRM-05 / their matrix): the early-leave duty schedule, accepted reasons and proof, refusals and emergencies.
+
+## School policy 2025-26 (pp. 26-33) and the app, 15 Dec 2026
+
+No document was changed. The app follows the Principal's decisions in `docs/DECISIONS.md`.
+
+- Start of lateness: the policy says 7:11 (7:51 in Ramadan); the app uses 7:15 (ASM_START).
+- Repeated lateness: matrix task 24, REQUIREMENTS and 04.5-FRM-02 say 3 in one week; the app uses every third late arrival in the term.
+- Time of the register: the policy (p. 26) says absence is taken after 8:00; the matrix says complete by 8:00, and the app follows the matrix.
+- Limits per subject: the policy (p. 31) sets limits by lessons a week (3, 5, 7 and 4, 7, 11 for 1-2 lessons; 6, 9, 14 and 8, 14, 21 for 3-5 lessons). The app applies the first row to whole days; limits per subject need the period registers (step 8).
+- Ramadan: the setup workbook holds one set of bell times for the year. Ramadan times need a decision before February 2027.

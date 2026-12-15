@@ -71,7 +71,7 @@ async function SlipContent({ searchParams }: PageProps<"/[lang]/late/print">) {
               {rows.map(([e, a, value]) => (
                 <tr key={e}>
                   <th className="w-1/3 border border-gray-400 p-1 text-left font-medium">
-                    {e} <span className="ar">/ {a}</span>
+                    {e} / <span className="ar">{a}</span>
                   </th>
                   <td className="border border-gray-400 p-1">
                     <bdi>{value}</bdi>
@@ -81,10 +81,10 @@ async function SlipContent({ searchParams }: PageProps<"/[lang]/late/print">) {
             </tbody>
           </table>
           <p className="mt-2 font-medium">
-            {E.slipText} <span className="ar">/ {A.slipText}</span>
+            {E.slipText} / <span className="ar">{A.slipText}</span>
           </p>
           <p className="mt-4 border-t border-dashed border-gray-500 pt-1 text-center text-[7pt] text-gray-600">
-            {E.cut} <span className="ar">/ {A.cut}</span>
+            {E.cut} / <span className="ar">{A.cut}</span>
           </p>
         </section>
       </main>

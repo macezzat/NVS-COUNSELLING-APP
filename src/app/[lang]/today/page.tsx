@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { clock, fill, slotLabel, splitTitle, STATE_CLASS } from "@/components/control/text";
+import { caseTitle } from "@/components/followup/CaseLine";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { attendanceAccess } from "@/lib/attendance/load";
@@ -104,7 +105,7 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
             ) : (
               <ol className="mt-4 space-y-2" data-testid="timeline">
                 {day.items.map((item) => {
-                  const [name, details] = splitTitle(ar ? item.titleAr : item.titleEn);
+                  const [name, details] = item.case ? [t.nav.followup, ""] : splitTitle(ar ? item.titleAr : item.titleEn);
                   const slot = slotLabel(item, current.setup, ar);
                   const id = `task-${item.taskNo}${item.slot ? `-${item.slot}` : ""}`;
                   const past = item.state === "due" && date === today && now > item.dueMinutes;
@@ -123,7 +124,11 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
                             {item.taskNo}. {name}
                             {slot && <span className="ms-2 text-sm text-nvs-grey">{slot}</span>}
                           </p>
-                          {details && <p className="mt-1 line-clamp-2 text-sm text-nvs-grey">{details}</p>}
+                          {item.case ? (
+                            <p className="mt-1 text-sm">
+                              {ar ? item.case.nameAr : item.case.nameEn}: {caseTitle(t.followup, item.case)}
+                            </p>
+                          ) : details && <p className="mt-1 line-clamp-2 text-sm text-nvs-grey">{details}</p>}
                           {item.kind !== "coming" && (
                             <p className="mt-1 text-xs text-nvs-grey">
                               {fill(c.deadline, { time: clock(item.dueMinutes) })}
@@ -139,7 +144,17 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
                           ) : (
                             <span className="rounded-full bg-gray-100 px-3 py-1 text-xs">{fill(c.coming, { step: item.step ?? "" })}</span>
                           )}
-                          {item.kind === "live" && LIVE_RULES[item.taskNo]?.record && attendanceAccess(user).sees(code) && (
+                          {item.case && (
+                            <Link href={`/${locale}/followup/${item.case.id}`} className="rounded-full border border-nvs-blue px-4 py-1.5 text-sm">
+                              {c.openCase}
+                            </Link>
+                          )}
+                          {item.kind === "live" && LIVE_RULES[item.taskNo]?.record === "calls" && can(user, "contacts.read", { buildingCode: code }) && (
+                            <Link href={`/${locale}/calls?building=${code}&date=${date}`} className="rounded-full border border-nvs-blue px-4 py-1.5 text-sm">
+                              {c.openCalls}
+                            </Link>
+                          )}
+                          {item.kind === "live" && ["bus", "registers"].includes(LIVE_RULES[item.taskNo]?.record ?? "") && attendanceAccess(user).sees(code) && (
                             <Link href={`/${locale}/attendance?building=${code}&date=${date}`} className="rounded-full border border-nvs-blue px-4 py-1.5 text-sm">
                               {c.openRecord}
                             </Link>

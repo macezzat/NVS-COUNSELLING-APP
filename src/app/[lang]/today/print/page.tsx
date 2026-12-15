@@ -87,8 +87,8 @@ async function DayPrintContent({ searchParams }: PageProps<"/[lang]/today/print"
                       <td className={cell}>{item.taskNo}</td>
                       <td className={cell}>
                         {both(
-                          splitTitle(item.titleEn)[0] + (slotEn ? ` (${slotEn})` : ""),
-                          splitTitle(item.titleAr)[0] + (slotAr ? ` (${slotAr})` : ""),
+                          (item.case ? en.nav.followup : splitTitle(item.titleEn)[0]) + (slotEn ? ` (${slotEn})` : ""),
+                          (item.case ? ar.nav.followup : splitTitle(item.titleAr)[0]) + (slotAr ? ` (${slotAr})` : ""),
                         )}
                       </td>
                       <td className={cell}>{item.kind === "coming" ? "" : clock(item.dueMinutes)}</td>

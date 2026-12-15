@@ -197,7 +197,7 @@ describe("Duty Schedules sheet (v0.3)", () => {
 });
 
 describe("the real Annual Setup Workbook (structure only)", () => {
-  for (const version of ["v0.1", "v0.2", "v0.3"]) {
+  for (const version of ["v0.1", "v0.2", "v0.3", "v0.4"]) {
     it(`${version} reads with no errors and 180 school days`, () => {
       const bytes = new Uint8Array(readFileSync(`docs/spec/workflow/00-FRM-03 NVS Annual Setup Workbook 2026-27 ${version}.xlsx`));
       const data = readWorkbook(bytes);
@@ -207,6 +207,8 @@ describe("the real Annual Setup Workbook (structure only)", () => {
       expect(setup?.year.schoolDays).toBe(180);
       expect(setup?.buildings).toHaveLength(6);
       expect(setup?.classes).toHaveLength(32);
+      // v0.4 adds the follow-up limits (step 7); an older copy still reads, with a warning.
+      expect(issues.some((i) => i.code === "missing_target" && i.params?.code === "ABS_EXCUSED")).toBe(version !== "v0.4");
     });
   }
 });

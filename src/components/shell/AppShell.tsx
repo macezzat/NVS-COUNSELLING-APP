@@ -29,6 +29,9 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   const attendance = attendanceAccess(user);
   if (attendance.any) items.push({ href: `/${locale}/attendance`, label: t.nav.attendance });
   if (buildingsFor(user, "attendance.take").length > 0 || (await onGateDuty(user))) items.push({ href: `/${locale}/late`, label: t.nav.late });
+  if (buildingsFor(user, "contacts.read").length > 0) {
+    items.push({ href: `/${locale}/calls`, label: t.nav.calls }, { href: `/${locale}/contacts`, label: t.nav.contacts }, { href: `/${locale}/followup`, label: t.nav.followup });
+  }
   if (attendance.schoolWide) items.push({ href: `/${locale}/attendance/check`, label: t.nav.attendanceCheck });
   if (can(user, "bus.confirm")) items.push({ href: `/${locale}/attendance/bus`, label: t.nav.busRosters });
   if (buildingsFor(user, "absencedocs.read").length > 0) items.push({ href: `/${locale}/attendance/documents`, label: t.nav.absenceDocs });

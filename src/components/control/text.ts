@@ -9,8 +9,9 @@ export function splitTitle(title: string): [string, string] {
 }
 
 /** The bell event a routine item belongs to, e.g. "Period 1 ends (A)". */
-export function slotLabel(item: Pick<DayItem, "slot">, setup: Pick<YearSetup, "bells">, ar: boolean): string {
+export function slotLabel(item: Pick<DayItem, "slot" | "case">, setup: Pick<YearSetup, "bells">, ar: boolean): string {
   if (!item.slot) return "";
+  if (item.case) return `${item.case.studentNo} (${item.case.classCode})`;
   const [code, schedule] = item.slot.split(":");
   const bell = setup.bells.find((b) => b.code === code);
   const name = bell ? (ar && bell.nameAr ? bell.nameAr : bell.nameEn) : code;
@@ -19,8 +20,11 @@ export function slotLabel(item: Pick<DayItem, "slot">, setup: Pick<YearSetup, "b
 
 export const clock = (minutes: number) => (Number.isFinite(minutes) ? formatClock(minutes) : "");
 
+/** Dates written year-month-day keep that order inside Arabic text (Unicode left-to-right isolate). */
+export const isolateDates = (text: string) => text.replace(/\d{4}[-\u2011]\d{2}[-\u2011]\d{2}/g, "\u2066$&\u2069");
+
 export const fill = (template: string, values: Record<string, string | number>) =>
-  template.replace(/\{(\w+)\}/g, (all, k: string) => (k in values ? String(values[k]) : all));
+  template.replace(/\{(\w+)\}/g, (all, k: string) => (k in values ? isolateDates(String(values[k])) : all));
 
 export const STATE_CLASS: Record<string, string> = {
   due: "bg-white text-nvs-blue border border-nvs-blue",

@@ -64,7 +64,7 @@ async function BusRosterContent({ searchParams }: PageProps<"/[lang]/students/pr
             byRoute.map(({ route, students: list }) => (
               <div key={route.code} className="mb-4 break-inside-avoid" data-testid={`route-${route.code}`}>
                 <h2 className="mb-1 font-semibold">
-                  {route.code}: {route.nameEn} <span className="ar">/ {route.nameAr}</span> ({list.length})
+                  {route.code}: {route.nameEn} / <span className="ar">{route.nameAr}</span> ({list.length})
                 </h2>
                 <table className="w-full border-collapse">
                   <thead>

@@ -48,6 +48,14 @@ export type Action =
   | "bus.confirm"
   /** Open the documents uploaded for excused absences (medical reports and similar). */
   | "absencedocs.read"
+  /** Read the parent contact log and call list of a building (04.5-FRM-02). */
+  | "contacts.read"
+  /** Log parent calls and other contacts (task 23). */
+  | "contacts.write"
+  /** Read attendance follow-up cases (task 24). */
+  | "followup.read"
+  /** Act on and close attendance follow-up cases. */
+  | "followup.write"
   /** Read the confidential Student Follow-up Register (never exported). */
   | "confidential.read"
   /** Write in the confidential Student Follow-up Register. */
@@ -86,6 +94,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "control.overview",
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
+    "contacts.read", "followup.read",
   ],
   HEAD_SCO: [
     "building.read",
@@ -100,6 +109,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "cover.manage",
     "students.read", "guardians.read",
     "attendance.read", "attendance.check", "absencedocs.read",
+    "contacts.read", "contacts.write", "followup.read", "followup.write",
   ],
   CLASSERA_ADMIN: ["staff.manage", "setup.import", "students.manage", "students.read", "guardians.read"],
   BUILDING_SUPERVISOR: [
@@ -110,17 +120,28 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "confidential.write",
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
+    "contacts.read", "contacts.write", "followup.read", "followup.write",
   ],
   // Cover staff act for an absent supervisor; their building comes from the cover assignment.
-  COVER_1: ["building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read"],
-  COVER_2: ["building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read"],
-  COVER_3: ["building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read"],
+  COVER_1: [
+    "building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read",
+    "contacts.read", "contacts.write", "followup.read", "followup.write",
+  ],
+  COVER_2: [
+    "building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read",
+    "contacts.read", "contacts.write", "followup.read", "followup.write",
+  ],
+  COVER_3: [
+    "building.read", "building.write", "attendance.take", "attendance.read", "students.read", "guardians.read",
+    "contacts.read", "contacts.write", "followup.read", "followup.write",
+  ],
   SOCIAL_COUNSELLOR: [
     "building.read",
     "confidential.read",
     "confidential.write",
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
+    "contacts.read", "contacts.write", "followup.read", "followup.write",
   ],
   ATT_CHECKER: ["attendance.read", "attendance.check", "absencedocs.read", "students.read"],
   // The checks below get their own narrow screens in later steps.

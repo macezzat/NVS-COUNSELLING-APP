@@ -21,7 +21,9 @@ const BASE = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
-  timeout: 60_000,
+  timeout: 90_000,
+  // The dev server compiles each page on its first visit, which can take several seconds.
+  expect: { timeout: 20_000 },
   use: { baseURL: BASE },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

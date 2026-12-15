@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { StudentHistory } from "@/components/attendance/StudentHistory";
+import { StudentFollowUp } from "@/components/followup/StudentFollowUp";
 import { PageLoading } from "@/components/PageLoading";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { StudentForm } from "@/components/students/StudentForm";
@@ -9,6 +10,7 @@ import { attendanceAccess } from "@/lib/attendance/load";
 import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
+import { loadMarksOf } from "@/lib/followup/load";
 import { loadRoutes, loadYearStudents } from "@/lib/students/load";
 import { STUDENT_NO } from "@/lib/students/parse";
 import { formatPhone } from "@/lib/students/phone";
@@ -138,6 +140,15 @@ async function StudentContent({ params, searchParams }: PageProps<"/[lang]/stude
                 yearId={current.yearId}
                 studentNo={student.no}
                 opensDocs={can(user, "absencedocs.read", { buildingCode: student.buildingCode })}
+              />
+            )}
+            {can(user, "followup.read", { buildingCode: student.buildingCode }) && (
+              <StudentFollowUp
+                yearId={current.yearId}
+                setup={current.setup}
+                studentNo={student.no}
+                marks={await loadMarksOf(supabase, current.yearId, student.no)}
+                writes={can(user, "contacts.write", { buildingCode: student.buildingCode })}
               />
             )}
           </>

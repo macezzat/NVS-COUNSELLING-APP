@@ -26,7 +26,7 @@ import {
 } from "./xlsx";
 
 /**
- * Reads the Annual Setup Workbook (00-FRM-03, v0.1 to v0.3) into a year setup and a list of
+ * Reads the Annual Setup Workbook (00-FRM-03, v0.1 to v0.4) into a year setup and a list of
  * problems. Sheets and columns are found by their names (the workbook forbids renaming them),
  * by the English part of each heading. Pure: no database, no clock.
  */

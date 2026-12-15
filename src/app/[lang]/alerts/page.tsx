@@ -2,11 +2,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { clock, fill, slotLabel, splitTitle } from "@/components/control/text";
+import { caseTitle } from "@/components/followup/CaseLine";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { attendanceAccess, openClasses } from "@/lib/attendance/load";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, myAlerts } from "@/lib/control/load";
+import { openCalls } from "@/lib/followup/load";
+import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { acknowledgeAlert } from "../today/actions";
 
@@ -28,6 +31,8 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
   const setup = (await currentSetup())?.setup;
   // The attendance alert lists each class not completed yet (matrix task 22).
   const open = await openClasses([...new Set(alerts.filter((a) => a.taskNo === 22).map((a) => a.buildingCode))].filter((b) => attendanceAccess(user).sees(b)));
+  // The call alert lists each student still to call (task 23).
+  const calls = await openCalls([...new Set(alerts.filter((a) => a.taskNo === 23).map((a) => a.buildingCode))].filter((b) => can(user, "contacts.read", { buildingCode: b })));
   const sorted = [...alerts].sort((a, b) => Number(!!a.acknowledgedAt) - Number(!!b.acknowledgedAt) || b.level - a.level || a.atMinutes - b.atMinutes);
 
   return (
@@ -47,7 +52,7 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
         ) : (
           <ul className="mt-5 space-y-3" data-testid="alerts">
             {sorted.map((a) => {
-              const [name] = splitTitle(ar ? a.item.titleAr : a.item.titleEn);
+              const name = a.item.case ? t.nav.followup : splitTitle(ar ? a.item.titleAr : a.item.titleEn)[0];
               const slot = setup ? slotLabel(a.item, setup, ar) : "";
               return (
                 <li key={a.key} data-testid={`alert-${a.taskNo}-L${a.level}`}>
@@ -63,10 +68,20 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
                         </p>
                         <p className="mt-1 text-sm text-nvs-grey">
                           {c.states[a.item.state ?? "due"]} · {fill(c.since, { time: clock(a.atMinutes) })} ·{" "}
-                          <Link className="underline" href={`/${locale}/today?building=${a.buildingCode}`}>
-                            {c.view}
+                          <Link className="underline" href={a.item.case ? `/${locale}/followup/${a.item.case.id}` : a.taskNo === 23 ? `/${locale}/calls?building=${a.buildingCode}` : `/${locale}/today?building=${a.buildingCode}`}>
+                            {a.item.case ? c.openCase : a.taskNo === 23 ? c.openCalls : c.view}
                           </Link>
                         </p>
+                        {a.item.case && (
+                          <p className="mt-1 text-sm" data-testid="alert-case">
+                            {ar ? a.item.case.nameAr : a.item.case.nameEn}: {caseTitle(t.followup, a.item.case)}
+                          </p>
+                        )}
+                        {a.taskNo === 23 && !!calls.get(a.buildingCode)?.length && (
+                          <p className="mt-1 text-sm" data-testid="to-call">
+                            {c.toCall}: {calls.get(a.buildingCode)!.map((x) => `${ar ? x.nameAr : x.nameEn} (${x.classCode})`).join(ar ? "، " : ", ")}
+                          </p>
+                        )}
                         {a.taskNo === 22 && open.get(a.buildingCode) && (
                           <p className="mt-1 text-sm" data-testid="open-classes">
                             {t.attendance.notCompleted}: <bdi>{open.get(a.buildingCode)!.join(", ")}</bdi>

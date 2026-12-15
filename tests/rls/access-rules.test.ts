@@ -6,7 +6,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isTeachingDay } from "@/lib/control/engine";
+import { casesDue, limitsFrom } from "@/lib/followup/rules";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
+import { datesBetween } from "@/lib/setup/school-days";
 import { buildXlsx, controlTestSheets, inventedSheets } from "@/lib/setup/test-workbook";
 import type { Database, Json } from "@/lib/supabase/types";
 
@@ -20,10 +23,15 @@ if (!url || !key || !password || url.includes("tudrgzthchkaeekevvbu")) {
 
 type Client = SupabaseClient<Database>;
 const anon = (): Client => createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+/** One sign-in per person and run: Supabase limits how many sign-ins it accepts in a few minutes. */
+const signedIn = new Map<string, Client>();
 async function as(email: string): Promise<Client> {
+  const known = signedIn.get(email);
+  if (known) return known;
   const c = anon();
   const { error } = await c.auth.signInWithPassword({ email, password });
   if (error) throw new Error(`${email}: ${error.message}`);
+  signedIn.set(email, c);
   return c;
 }
 
@@ -251,10 +259,13 @@ describe("students, guardians and bus routes", () => {
       const c = await as(email);
       const { data: enrolments } = await c.from("student_enrolments").select("class_code, student_id");
       expect(enrolments!.length, email).toBeGreaterThan(0);
-      expect(enrolments!.every((e) => B7_CLASSES.includes(e.class_code)), email).toBe(true);
-      const ids = new Set(enrolments!.map((e) => e.student_id));
-      const { data: students } = await c.from("students").select("id");
-      expect(students!.every((s) => ids.has(s.id)), email).toBe(true);
+      const ids = new Set(enrolments!.filter((e) => B7_CLASSES.includes(e.class_code)).map((e) => e.student_id));
+      // The counsellor may be on gate duty today, which shows every student's name (never guardians).
+      if (email === SUPERVISOR) {
+        expect(enrolments!.every((e) => B7_CLASSES.includes(e.class_code)), email).toBe(true);
+        const { data: students } = await c.from("students").select("id");
+        expect(students!.every((s) => ids.has(s.id)), email).toBe(true);
+      }
       const { data: links } = await c.from("student_guardians").select("student_id");
       expect(links!.length, email).toBeGreaterThan(0);
       expect(links!.every((l) => ids.has(l.student_id)), email).toBe(true);
@@ -483,5 +494,161 @@ describe("attendance (registers, late arrivals, bus checks, absence documents)",
     expect((await collector.rpc("save_bus_check", { p_building: "B6", p_entries: [], p_complete: true })).error?.message).toBe("not_authorised");
     expect((await collector.rpc("bus_absentees")).error).toBeNull();
     expect((await collector.from("attendance_entries").select("id").limit(1)).data ?? []).toEqual([]);
+  });
+});
+
+describe("parent contacts and follow-up cases", () => {
+  const TABLES = ["parent_contacts", "followup_cases", "followup_actions"] as const;
+  const COUNSELLOR = "counsellor.b7@nvs-dev.test";
+  const PRINCIPAL = "principal@nvs-dev.test";
+  const TEACHER = "teacher@nvs-dev.test";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+  const { setup } = readYearSetup(buildXlsx(controlTestSheets(today)));
+  const schoolDays = datesBetween(setup!.year.firstDay, today).filter((d) => d < today && isTeachingDay(d, setup!));
+  const contact = { direction: "outgoing", person: "Test Parent", channel: "phone", reason: "absence", outcome: "reached", given_reason: "Invented fever" };
+  let inB7 = "";
+  let inB6 = "";
+  let registration: Client;
+
+  const add = async (classCode: string) => {
+    const { data: no, error } = await registration.rpc("save_student", {
+      p_student_no: null,
+      p_data: { nameEn: `RLS Follow-up ${classCode} ${Date.now().toString(36)}`, nameAr: "طالب اختبار المتابعة", classCode, bus: false, status: "enrolled", guardians: [] },
+    });
+    expect(error).toBeNull();
+    return (await head.from("students").select("id").eq("student_no", no as string).single()).data!.id;
+  };
+  /** Marks a pupil on earlier school days and completes those registers. */
+  const mark = async (student: string, days: string[], status: string) => {
+    for (const day of days) {
+      const { error } = await head.rpc("save_register", {
+        p_class: "1A", p_date: day, p_entries: [{ student, status, reason: status === "excused" ? "Invented appointment" : "" }], p_complete: true, p_change_reason: "RLS test",
+      });
+      expect(error).toBeNull();
+    }
+  };
+  const cases = async (student: string) =>
+    (await head.from("followup_cases").select("id, kind, reached, term, reached_on, status, holds, done_at").eq("student_id", student).order("reached")).data!;
+
+  beforeAll(async () => {
+    const { data: batch } = await head
+      .from("import_batches")
+      .insert({ file_name: "rls-followup.xlsx", file_sha256: "0".repeat(64), year_name: setup!.year.name, has_errors: false, issues: [], setup: JSON.parse(JSON.stringify(setup)) })
+      .select("id")
+      .single();
+    expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error).toBeNull();
+    registration = await as("registration@nvs-dev.test");
+    inB7 = await add("1A");
+    inB6 = await add("5A");
+  });
+
+  it("only the building's supervisor, counsellor, Head of Office and Principal read them; nobody else writes", async () => {
+    expect((await head.rpc("log_contact", { p_student: inB7, p_data: contact })).error).toBeNull();
+    await mark(inB7, schoolDays.slice(-3), "absent");
+    for (const email of [null, "substitutions@nvs-dev.test", "reception@nvs-dev.test", "checker@nvs-dev.test", "nurse@nvs-dev.test", "registration@nvs-dev.test", "bus.collector@nvs-dev.test"]) {
+      const c = email ? await as(email) : anon();
+      for (const table of TABLES) {
+        const { data, error } = await c.from(table).select("*").limit(1);
+        expect(error !== null || (data ?? []).length === 0, `${email} ${table}`).toBe(true);
+      }
+      expect((await c.rpc("log_contact", { p_student: inB7, p_data: contact })).error, String(email)).not.toBeNull();
+    }
+    expect((await anon().rpc("call_progress", { p_date: today })).error).not.toBeNull();
+    for (const email of [SUPERVISOR, COUNSELLOR, PRINCIPAL]) {
+      const c = await as(email);
+      expect((await c.from("parent_contacts").select("id").eq("student_id", inB7)).data!.length, email).toBe(1);
+      expect((await c.from("followup_cases").select("id").eq("student_id", inB7)).data!.length, email).toBe(1);
+    }
+    const principal = await as(PRINCIPAL);
+    expect((await principal.rpc("log_contact", { p_student: inB7, p_data: contact })).error?.message).toBe("not_authorised");
+    const [c] = await cases(inB7);
+    expect((await principal.rpc("add_case_action", { p_case: c.id, p_kind: "note", p_note: "x" })).error?.message).toBe("not_authorised");
+  });
+
+  it("a supervisor writes for their own building only; the day's cover may write in the covered building", async () => {
+    const sup = await as(SUPERVISOR);
+    expect((await sup.rpc("log_contact", { p_student: inB6, p_data: contact })).error?.message).toBe("not_authorised");
+    // The test teacher covers Building 6 today (control engine test above).
+    const cover = await as(TEACHER);
+    const { data: id, error } = await cover.rpc("log_contact", { p_student: inB6, p_data: contact });
+    expect(error).toBeNull();
+    expect((await cover.rpc("log_contact", { p_student: inB7, p_data: contact })).error?.message).toBe("not_authorised");
+    expect((await sup.from("parent_contacts").select("id").eq("id", id!)).data).toEqual([]);
+    expect((await sup.rpc("cancel_contact", { p_id: id!, p_reason: "x" })).error?.message).toBe("not_authorised");
+  });
+
+  it("a contact is checked, cannot be rewritten, and is followed up or cancelled with a reason", async () => {
+    const sup = await as(SUPERVISOR);
+    const log = async (over: object) => (await sup.rpc("log_contact", { p_student: inB7, p_data: { ...contact, ...over } })).error?.message;
+    expect(await log({ person: "" })).toBe("person_required");
+    expect(await log({ given_reason: "", summary: "" })).toBe("summary_required");
+    expect(await log({ summary: "Her number is 900112345" })).toBe("id_number");
+    expect(await log({ followup_on: "2026-09-01" })).toBe("followup_passed");
+    const { data: year } = await head.from("academic_years").select("id").eq("is_current", true).single();
+    expect((await sup.from("parent_contacts").insert({ academic_year_id: year!.id, student_id: inB7, on_date: today, at_time: "08:00", direction: "outgoing", person: "X", channel: "phone", reason: "absence", outcome: "no_answer", by_counsellor: false })).error).not.toBeNull();
+
+    const { data: id } = await sup.rpc("log_contact", { p_student: inB7, p_data: { ...contact, reason: "behaviour", action_needed: true } });
+    const read = async () => (await sup.from("parent_contacts").select("summary, given_reason, status, followup_result, cancel_reason").eq("id", id!).single()).data!;
+    await sup.from("parent_contacts").update({ given_reason: "Changed" }).eq("id", id!);
+    await sup.from("parent_contacts").delete().eq("id", id!);
+    expect(await read()).toMatchObject({ given_reason: "Invented fever", status: "open" });
+    expect((await sup.rpc("update_contact", { p_id: id!, p_result: "", p_next: null, p_close: true })).error?.message).toBe("result_required");
+    expect((await sup.rpc("update_contact", { p_id: id!, p_result: "Called again", p_next: today, p_close: false })).error).toBeNull();
+    expect((await sup.rpc("update_contact", { p_id: id!, p_result: "Agreed", p_next: null, p_close: true })).error).toBeNull();
+    expect(await read()).toMatchObject({ status: "closed", followup_result: `${today}: Called again\n${today}: Agreed` });
+    expect((await sup.rpc("update_contact", { p_id: id!, p_result: "Again", p_next: null, p_close: true })).error?.message).toBe("already_closed");
+    expect((await sup.rpc("cancel_contact", { p_id: id!, p_reason: "" })).error?.message).toBe("reason_required");
+    expect((await sup.rpc("cancel_contact", { p_id: id!, p_reason: "Wrong pupil" })).error).toBeNull();
+    expect((await read()).cancel_reason).toBe("Wrong pupil"); // still in the log
+  });
+
+  it("the third absence opens a case; supervisor and counsellor contact the parent; then it closes", async () => {
+    const pupil = await add("1A");
+    const days = schoolDays.slice(-6);
+    await mark(pupil, days.slice(0, 2), "absent");
+    expect(await cases(pupil)).toEqual([]);
+    await mark(pupil, days.slice(2, 3), "absent");
+    const [c] = await cases(pupil);
+    expect(c).toMatchObject({ kind: "absence", reached: 3, term: 0, reached_on: days[2], status: "open", holds: true, done_at: null });
+
+    const sup = await as(SUPERVISOR);
+    const counsellor = await as(COUNSELLOR);
+    const close = (client: Client) => client.rpc("close_case", { p_case: c.id, p_outcome: "Parent will send a note" });
+    expect((await sup.rpc("log_contact", { p_student: pupil, p_data: { ...contact, outcome: "no_answer" } })).error).toBeNull();
+    expect((await close(sup)).error?.message).toBe("contacts_missing");
+    expect((await sup.rpc("log_contact", { p_student: pupil, p_data: contact })).error).toBeNull();
+    expect((await close(sup)).error?.message).toBe("contacts_missing");
+    expect((await counsellor.rpc("log_contact", { p_student: pupil, p_data: contact })).error).toBeNull();
+    expect((await cases(pupil))[0].done_at).not.toBeNull();
+    expect((await sup.from("followup_cases").update({ status: "closed" }).eq("id", c.id).select("id")).data ?? []).toEqual([]);
+    expect((await close(sup)).error).toBeNull();
+    expect((await cases(pupil))[0].status).toBe("closed");
+    expect((await close(sup)).error?.message).toBe("case_not_open");
+  });
+
+  it("a corrected mark withdraws an untouched case; one with actions stays open with a note; the limit can be reached again", async () => {
+    const days = schoolDays.slice(-4);
+    const untouched = await add("1A");
+    const touched = await add("1A");
+    for (const p of [untouched, touched]) await mark(p, days.slice(0, 3), "absent");
+    const [t] = await cases(touched);
+    expect((await head.rpc("add_case_action", { p_case: t.id, p_kind: "verbal_warning", p_note: null })).error).toBeNull();
+    for (const p of [untouched, touched]) await mark(p, days.slice(1, 2), "excused");
+    expect((await cases(untouched))[0]).toMatchObject({ status: "withdrawn", holds: false });
+    expect((await cases(touched))[0]).toMatchObject({ status: "open", holds: false });
+    await mark(untouched, days.slice(3, 4), "absent");
+    expect(await cases(untouched)).toMatchObject([{ kind: "absence", reached: 3, reached_on: days[3], status: "open", holds: true }]);
+  });
+
+  it("the database opens the same cases as the unit-tested rules", async () => {
+    const pupil = await add("1A");
+    const days = schoolDays.slice(-22);
+    await mark(pupil, days.slice(0, 11), "absent");
+    await mark(pupil, days.slice(11), "excused");
+    const marks = days.map((date, i) => ({ date, status: i < 11 ? "absent" : "excused" }));
+    const key = (c: { kind: string; reached: number; term: number; on: string }) => `${c.kind}${c.reached}/${c.term}@${c.on}`;
+    const expected = casesDue(marks, limitsFrom(setup!.targets), setup!.year.t2Start).map((c) => key({ ...c, on: c.reachedOn }));
+    expect(expected).toHaveLength(7); // 3, 5, 7; 4, 7, 11; 10
+    expect((await cases(pupil)).map((c) => key({ ...c, on: c.reached_on })).sort()).toEqual(expected.sort());
   });
 });

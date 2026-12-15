@@ -24,7 +24,10 @@
     "late": "Late arrivals",
     "attendanceCheck": "Attendance check",
     "busRosters": "Bus rosters",
-    "absenceDocs": "Absence documents"
+    "absenceDocs": "Absence documents",
+    "calls": "Parent calls",
+    "contacts": "Parent contact log",
+    "followup": "Attendance follow-up"
   },
   "home": {
     "status": "Development build. No school data is loaded.",
@@ -346,7 +349,10 @@
       "absence_not_found": "This absence was not found.",
       "invalid": "The change could not be saved."
     },
-    "openRecord": "Open register"
+    "openRecord": "Open register",
+    "openCalls": "Open call list",
+    "openCase": "Open the case",
+    "toCall": "Still to call"
   },
   "students": {
     "title": "Students",
@@ -709,6 +715,219 @@
       "not_found": "Late arrival not found.",
       "no_year": "No school year is set up yet.",
       "invalid": "The late arrival could not be saved."
+    }
+  },
+  "followup": {
+    "kinds": {
+      "absence": "Absence without excuse: {n} days",
+      "excused": "Absence with excuse: {n} days",
+      "late": "Late arrivals: {n} in term {term}",
+      "long": "Long absence without excuse: {n} days"
+    },
+    "noYear": "No school year is set up yet.",
+    "noBuilding": "You have no building with parent contacts today.",
+    "building": "Building",
+    "date": "Date",
+    "from": "From",
+    "to": "To",
+    "show": "Show",
+    "class": "Class",
+    "allClasses": "All classes",
+    "student": "Student",
+    "time": "Time",
+    "callsTitle": "Parent calls",
+    "callsIntro": "Every student marked Absent today. A student counts as called when a parent is reached, or when every guardian has been tried. Students already marked Absent, excused need no call.",
+    "callsNoDay": "Not a school day: no calls.",
+    "callsNone": "No student is marked Absent.",
+    "called": "{done} of {all} called",
+    "callsDue": "Call every parent by {time}.",
+    "openClasses": "Registers not completed yet (more students may be added)",
+    "excusedNote": "Absent, excused (no call needed)",
+    "callStates": {
+      "known": "Called",
+      "tried": "Every guardian tried: reason not known",
+      "open": "Reason not known"
+    },
+    "inARow": "Days absent in a row: {n}",
+    "noGuardians": "No guardian phone number is recorded for this student.",
+    "logCall": "Record the call",
+    "guardian": "Guardian",
+    "otherPerson": "Another person (write the name)",
+    "otherName": "Name of the other person",
+    "outcome": "Result",
+    "outcomes": {
+      "reached": "Reached",
+      "no_answer": "No answer",
+      "not_working": "Number not working"
+    },
+    "givenReason": "Reason given by the parent",
+    "givenHint": "Needed when the parent is reached. A reason given by phone does not excuse the absence: mark it excused in the register.",
+    "actionNeeded": "Action is needed",
+    "actionTaken": "Action taken",
+    "save": "Save",
+    "saved": "Saved.",
+    "notToday": "Calls are recorded on the day itself. This is an earlier day.",
+    "contactsTitle": "Parent contact log",
+    "contactsIntro": "Every contact with parents, incoming and outgoing. A saved contact is not rewritten: add its follow-up, or cancel it with a reason.",
+    "confidentialNote": "Do not write confidential matters here: they belong in the confidential register.",
+    "newContact": "New contact",
+    "print": "Print (A4)",
+    "reason": "Reason",
+    "allReasons": "All reasons",
+    "openOnly": "Open only (any date)",
+    "contactsNone": "No contacts found.",
+    "directions": {
+      "outgoing": "Outgoing",
+      "incoming": "Incoming"
+    },
+    "direction": "Direction",
+    "channel": "How",
+    "channels": {
+      "phone": "Phone",
+      "whatsapp": "WhatsApp",
+      "meeting": "Meeting",
+      "email": "Email",
+      "other": "Other"
+    },
+    "reasons": {
+      "absence": "Absence",
+      "lateness": "Lateness",
+      "behaviour": "Behaviour",
+      "academic": "Academic",
+      "health": "Health",
+      "late_pickup": "Late pick-up",
+      "complaint": "Complaint",
+      "other": "Other"
+    },
+    "person": "Person",
+    "summary": "Summary",
+    "counsellorInformed": "Counsellor informed",
+    "informed": {
+      "not_needed": "Not needed",
+      "yes": "Yes",
+      "no": "No"
+    },
+    "followupOn": "Follow-up date",
+    "followupResult": "Follow-up result",
+    "overdue": "Follow-up date passed",
+    "contactStates": {
+      "open": "Open",
+      "closed": "Closed"
+    },
+    "cancelled": "Cancelled: {reason}",
+    "by": "Recorded by",
+    "byWho": {
+      "supervisor": "Supervisor or Head of Office",
+      "counsellor": "Social counsellor"
+    },
+    "addFollowup": "Add the follow-up",
+    "nextDate": "Next follow-up date (to keep it open)",
+    "closeContact": "Close",
+    "keepOpen": "Keep open",
+    "cancelContact": "Cancel this contact",
+    "cancelReason": "Reason for cancelling",
+    "contactCancelled": "The contact was cancelled.",
+    "search": "Find the student",
+    "searchPlaceholder": "Name or student number",
+    "find": "Find",
+    "choose": "Choose",
+    "none": "No students found.",
+    "more": "Only the first {n} are shown. Write more of the name.",
+    "back": "Back",
+    "casesTitle": "Attendance follow-up",
+    "casesIntro": "The app opens a case when a student reaches a limit: absence without excuse, absence with excuse, repeated lateness or long absence. Act the same day, by {time}.",
+    "openCases": "Open cases",
+    "closedCases": "Closed cases",
+    "casesNone": "No open cases.",
+    "closedNone": "No closed cases.",
+    "missing": {
+      "parent": "No parent contact yet",
+      "supervisor": "Supervisor has not contacted the parent",
+      "counsellor": "Counsellor has not contacted the parent"
+    },
+    "contactsDone": "Parent contacts complete",
+    "reachedOn": "Limit reached on {date}",
+    "openedAt": "Opened",
+    "caseStates": {
+      "open": "Open",
+      "closed": "Closed",
+      "withdrawn": "Withdrawn"
+    },
+    "notHolds": "The attendance record has changed since and the limit is no longer reached. Close the case with a note.",
+    "withdrawnNote": "The attendance record was corrected before anyone acted, so the app withdrew this case.",
+    "countedDays": "Days counted",
+    "latenessDay": "{n} late arrivals count as one day",
+    "countsTitle": "This year so far",
+    "counts": {
+      "unexcused": "Without excuse, for the limits",
+      "absent": "Absent days",
+      "lateDays": "Days added by lateness",
+      "excused": "Absent, excused",
+      "late": "Late arrivals"
+    },
+    "contactHistory": "Parent contacts",
+    "addContact": "Record a parent contact",
+    "caseContactNote": "A contact about absence or lateness that reaches a parent is counted for this case by the app.",
+    "actionsTitle": "Actions",
+    "actionsNone": "No actions recorded.",
+    "addAction": "Add an action",
+    "action": "Action",
+    "note": "Note",
+    "add": "Add",
+    "actions": {
+      "summoned": "Parent called to a meeting",
+      "verbal_warning": "Verbal warning",
+      "written_warning": "Written warning given",
+      "discipline_committee": "Referred to the discipline committee",
+      "note": "Note"
+    },
+    "closeCase": "Close the case",
+    "caseOutcome": "Outcome",
+    "closeNeeds": "The case can be closed once the parent contacts are made.",
+    "closedOn": "Closed on {date}",
+    "caseClosed": "The case has been closed.",
+    "stepsLong": "School policy: steps for a long absence",
+    "longSteps": [
+      "Record the case.",
+      "Refer the student to the social counsellor.",
+      "Contact the parent.",
+      "Call the parent to a formal meeting.",
+      "Give a written warning with the text of the compulsory education law.",
+      "Send a detailed report to the Ministry directorate for private schools licensing and follow-up.",
+      "Fill in the Ministry follow-up form for students absent 10 days, with the documents.",
+      "Tell the Ministry too if the absence is because of unpaid fees."
+    ],
+    "longNote": "The Principal decides whether the Ministry rule applies to this student.",
+    "stepsLate": "School policy: lateness for the third time or more",
+    "lateSteps": [
+      "Record the lateness.",
+      "Give a verbal warning.",
+      "Contact the parent.",
+      "Meet the parent.",
+      "Refer the student to the discipline committee."
+    ],
+    "printLog": "Parent Contact Log",
+    "printCase": "Attendance follow-up case",
+    "signature": "Signature",
+    "caseNotFound": "This case was not found.",
+    "viewCases": "Follow-up cases",
+    "errors": {
+      "not_authorised": "You are not allowed to do this for this student.",
+      "student_not_enrolled": "This student is not enrolled this year.",
+      "time_invalid": "The time cannot be later than now.",
+      "person_required": "Choose the guardian or write the person's name.",
+      "summary_required": "The parent was reached: write the reason given or a summary.",
+      "followup_passed": "Choose a follow-up date from today on.",
+      "id_number": "Do not write ID numbers.",
+      "not_found": "This contact was not found.",
+      "already_closed": "This contact is already closed.",
+      "result_required": "Write the result of the follow-up.",
+      "reason_required": "Write the reason for cancelling.",
+      "case_not_open": "This case is not open.",
+      "note_required": "Write the note.",
+      "contacts_missing": "The parent contacts are not complete yet.",
+      "outcome_required": "Write the outcome.",
+      "invalid": "The change could not be saved."
     }
   }
 }

@@ -48,7 +48,7 @@ async function ClassListContent({ searchParams }: PageProps<"/[lang]/students/pr
           <PrintHeader title={`${E.print.classTitle}: ${klass.code}`} titleAr={`${A.print.classTitle}: ⁦${klass.code}⁩`} />
           <p className="mb-3 text-center text-4xl font-semibold">{klass.code}</p>
           <p className="mb-3">
-            {where} · {E.print.count.replace("{n}", String(list.length))} <span className="ar">/ {A.print.count.replace("{n}", String(list.length))}</span>
+            {where} · {E.print.count.replace("{n}", String(list.length))} / <span className="ar">{A.print.count.replace("{n}", String(list.length))}</span>
           </p>
           <table className="w-full border-collapse">
             <thead>

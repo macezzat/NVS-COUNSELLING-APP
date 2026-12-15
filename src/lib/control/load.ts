@@ -4,10 +4,12 @@ import { can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { loadYearSetup } from "@/lib/setup/load";
 import type { Building, YearSetup } from "@/lib/setup/types";
+import { allRows } from "@/lib/supabase/all-rows";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes, schoolToday } from "@/lib/time/school-date";
 import { attendanceConfirmations } from "@/lib/attendance/rules";
-import { type ActiveAlert, type DayItem, dayPlan, isTeachingDay, receives } from "./engine";
+import { callConfirmation, limitsFrom, reachesPrincipal } from "@/lib/followup/rules";
+import { type ActiveAlert, type DayCase, type DayItem, caseNotices, dayPlan, isTeachingDay, receives } from "./engine";
 
 export const isoToday = () => schoolToday().toISOString().slice(0, 10);
 
@@ -45,13 +47,55 @@ export function followedBuildings(user: CurrentUser, setup: YearSetup): string[]
   return all.filter((code) => user.roles.some((r) => r.buildingCode === code));
 }
 
+/** Bahrain date and minutes of a database timestamp. */
+const dayOf = (iso: string) => schoolToday(new Date(iso)).toISOString().slice(0, 10);
+/** Midnight in Bahrain as a UTC timestamp. */
+const midnight = (date: string) => new Date(`${date}T00:00:00+03:00`).toISOString().replace(".000", "");
+
+/**
+ * Follow-up cases the person may see (access rules), by building. `from` limits them to the cases
+ * still to do, opened or done since that date; without it every case of the year.
+ */
+async function loadCases(setup: YearSetup, from: string | null, kinds?: string[]): Promise<Map<string, DayCase[]>> {
+  const supabase = await createClient();
+  const limits = limitsFrom(setup.targets);
+  const rows = await allRows((a, b) => {
+    let q = supabase
+      .from("followup_cases")
+      .select("id, kind, reached, term, status, opened_at, done_at, closed_at, students!inner(student_no, name_en, name_ar, student_enrolments!inner(class_code, academic_years!inner(is_current))), academic_years!inner(is_current)")
+      .eq("academic_years.is_current", true)
+      .eq("students.student_enrolments.academic_years.is_current", true)
+      .eq("holds", true)
+      .neq("status", "withdrawn");
+    if (from) q = q.or(`and(done_at.is.null,status.eq.open),opened_at.gte."${midnight(from)}",done_at.gte."${midnight(from)}"`);
+    if (kinds) q = q.in("kind", kinds);
+    return q.order("id").range(a, b);
+  });
+  const out = new Map<string, DayCase[]>();
+  for (const r of rows) {
+    const classCode = r.students.student_enrolments[0]?.class_code ?? "";
+    const building = setup.classes.find((c) => c.code === classCode)?.buildingCode;
+    if (!building) continue;
+    const done = r.done_at ?? r.closed_at;
+    const c: DayCase = {
+      id: r.id, kind: r.kind, reached: r.reached, term: r.term, classCode,
+      studentNo: r.students.student_no, nameEn: r.students.name_en, nameAr: r.students.name_ar,
+      openedOn: dayOf(r.opened_at), openedAt: schoolMinutes(new Date(r.opened_at)),
+      doneOn: done ? dayOf(done) : null, doneAt: done ? schoolMinutes(new Date(done)) : null,
+      toPrincipal: reachesPrincipal(r, limits),
+    };
+    out.set(building, [...(out.get(building) ?? []), c]);
+  }
+  return out;
+}
+
 const monthStart = (date: string) => `${date.slice(0, 7)}-01`;
 
 /** Each building's tasks, states and alerts for a date, from the stored confirmations and absences. */
 export async function loadControlDay(setup: YearSetup, date: string, codes: string[]): Promise<BuildingDay[]> {
   if (!codes.length) return [];
   const supabase = await createClient();
-  const [{ data: confirmations }, { data: absences }, { data: progress }] = await Promise.all([
+  const [{ data: confirmations }, { data: absences }, { data: progress }, { data: calls }, cases] = await Promise.all([
     supabase
       .from("task_confirmations")
       .select("on_date, building_code, task_no, slot, confirmed_at")
@@ -65,10 +109,19 @@ export async function loadControlDay(setup: YearSetup, date: string, codes: stri
       .gte("on_date", monthStart(date))
       .lte("on_date", date),
     supabase.rpc("attendance_progress", { p_date: date }),
+    supabase.rpc("call_progress", { p_date: date }),
+    loadCases(setup, date),
   ]);
   const minutes = (iso: string) => schoolMinutes(new Date(iso));
   const today = isoToday();
   const now = schoolMinutes();
+
+  // Tasks closed by their records: bus check, registers, parent calls.
+  const records = (code: string) => {
+    const at = (iso: string) => (dayOf(iso) === date ? minutes(iso) : null);
+    const p = (progress ?? []).find((x) => x.building_code === code);
+    return [...attendanceConfirmations(p, at), ...callConfirmation(p, (calls ?? []).find((x) => x.building_code === code), at)];
+  };
 
   const plan = (building: Building, day: string, earlierLateArrivals: number) => {
     const absence = (absences ?? []).find((a) => a.building_code === building.code && a.on_date === day) ?? null;
@@ -79,7 +132,8 @@ export async function loadControlDay(setup: YearSetup, date: string, codes: stri
       confirmations: (confirmations ?? [])
         .filter((c) => c.building_code === building.code && c.on_date === day)
         .map((c) => ({ taskNo: c.task_no, slot: c.slot, atMinutes: minutes(c.confirmed_at) }))
-        .concat(day === date ? attendanceConfirmations((progress ?? []).find((p) => p.building_code === building.code), (iso) => (schoolToday(new Date(iso)).toISOString().slice(0, 10) === day ? minutes(iso) : null)) : []),
+        .concat(day === date ? records(building.code) : []),
+      cases: day === date ? cases.get(building.code) : undefined,
       absence: absence ? { supervisorAbsent: true, coverAssignedAt: absence.cover_assigned_at && absence.on_date === day ? minutes(absence.cover_assigned_at) : null } : null,
       now: nowFor(day, today, now),
       earlierLateArrivals,
@@ -132,6 +186,22 @@ export const myAlerts = cache(async (user: CurrentUser): Promise<MyAlert[]> => {
         .map((a) => ({ ...a, buildingCode: building.code, item, viewedAt: null as string | null, acknowledgedAt: null as string | null })),
     );
   });
+  // Cases the Principal (and for a long absence the Head of Office) is told about, until acknowledged.
+  const earlier = new Set<string>();
+  if (isTeachingDay(isoToday(), current.setup) && user.roles.some((r) => r.code === "PRINCIPAL" || r.code === "HEAD_SCO")) {
+    for (const [code, cases] of await loadCases(current.setup, null, ["absence", "long"])) {
+      const building = current.setup.buildings.find((b) => b.code === code);
+      if (!building) continue;
+      for (const c of cases) {
+        const notice = caseNotices(isoToday(), c, { setup: current.setup, building }, schoolMinutes());
+        if (!notice) continue;
+        for (const a of notice.alerts.filter((x) => receives(x, { isAssignee: false, roles: user.roles }, code))) {
+          if (notice.day < isoToday()) earlier.add(a.key);
+          alerts.push({ ...a, buildingCode: code, item: notice.item, viewedAt: null, acknowledgedAt: null });
+        }
+      }
+    }
+  }
   if (!alerts.length) return alerts;
   const supabase = await createClient();
   const { data: receipts } = await supabase
@@ -143,5 +213,5 @@ export const myAlerts = cache(async (user: CurrentUser): Promise<MyAlert[]> => {
     const a = alerts.find((x) => x.key === r.alert_key);
     if (a) Object.assign(a, { viewedAt: r.viewed_at, acknowledgedAt: r.acknowledged_at });
   }
-  return alerts;
+  return alerts.filter((a) => !(a.acknowledgedAt && earlier.has(a.key)));
 });

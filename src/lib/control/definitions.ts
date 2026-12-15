@@ -46,9 +46,10 @@ export interface LiveRule {
   busOnly?: boolean;
   /**
    * Closed by its record, not by a confirmation tap: the bus check ("bus") or the last class
-   * register completed ("registers"). The screen links to the record instead of Confirm.
+   * register completed ("registers") or the last parent call ("calls"). The screen links to the
+   * record instead of Confirm.
    */
-  record?: "bus" | "registers";
+  record?: "bus" | "registers" | "calls";
 }
 
 /**
@@ -99,6 +100,15 @@ export const LIVE_RULES: Record<number, LiveRule> = {
     ],
     record: "registers",
   },
+  // Parents of absent students called (step 7): 8:20 reminder with the remaining names; 8:30 Head of Office.
+  23: {
+    slots: { kind: "single", due: { event: "CALLS_DEADLINE", offset: 0 }, combine: "earliest" },
+    alerts: [
+      { level: 1, at: { event: "CALLS_DEADLINE", offset: -10 }, to: ["assignee"] },
+      { level: 2, at: { event: "CALLS_DEADLINE", offset: 0 }, to: ["HEAD_SCO"] },
+    ],
+    record: "calls",
+  },
   // Every change of period: bell alert to the supervisor.
   25: {
     slots: { kind: "routine", events: /^P\d+_END$/ },
@@ -134,13 +144,19 @@ export const COVER_RULE = {
 };
 
 /**
+ * Task 24: one item per attendance follow-up case (step 7). Supervisor and counsellor at once; Head of
+ * Office when the parent contacts are not made by the end of the day (3:30 pm). The last absence
+ * limit and the long absence limit also reach the Principal at once (see caseNotices in engine.ts).
+ */
+export const CASE_TASK = 24;
+
+/**
  * Daily tasks closed by forms built in later steps: shown on the timeline at their deadline,
  * marked "arrives with its form", with no alerts until then.
  */
 export const COMING: Record<number, { at: At; step: number }> = {
   19: { at: { event: "BUS_ROSTER", offset: 0 }, step: 10 },
   21: { at: { event: "P1_START", offset: 20 }, step: 10 },
-  23: { at: { event: "CALLS_DEADLINE", offset: 0 }, step: 7 },
   30: { at: { event: "P4_END", offset: 0 }, step: 10 },
   36: { at: { event: "CLEAN_FINAL", offset: 0 }, step: 10 },
   37: { at: { event: "BUS_HANDOVER", offset: 0 }, step: 10 },
