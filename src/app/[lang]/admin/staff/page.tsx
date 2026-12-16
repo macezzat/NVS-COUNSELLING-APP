@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import { schoolToday } from "@/lib/time/school-date";
 import { addStaff, assignRole, endRole, setActive } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const input = "rounded-lg border border-nvs-line bg-white px-3 py-2";
 const button = "rounded-full bg-nvs-blue px-4 py-2 text-white";
@@ -59,6 +60,7 @@ async function StaffPageContent({
       <main className="mx-auto max-w-5xl p-6">
         <h1 className="text-2xl font-medium">{t.staff.title}</h1>
         <p className="mt-1 text-nvs-grey">{t.staff.intro}</p>
+        <SignNote className="mt-1" />
         {params.saved && (
           <p role="status" data-testid="flash" className="mt-3">
             {t.staff.saved}

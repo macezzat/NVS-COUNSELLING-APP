@@ -11,6 +11,9 @@ import en from "@/i18n/dictionaries/en.json";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, isoToday } from "@/lib/control/load";
 import { lessonAccess, loadLessonRoster, loadLessons, type RosterRow } from "@/lib/lessons/load";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 const cell = "border border-gray-400 p-1 align-top";
@@ -36,6 +39,7 @@ async function PrintLessonsContent({ searchParams }: PageProps<"/[lang]/lessons/
   const supabase = await createClient();
   const lessons = (await loadLessons(supabase, current.setup, date)).filter((l) => l.class_code === cls.code);
   const rosters = await Promise.all(lessons.map((l) => loadLessonRoster(supabase, date, { classCode: cls.code, period: l.period, group: l.group_code })));
+  const signed = await loadSigned(supabase, "lesson_registers", lessons.flatMap((l) => l.register_id ?? []));
   const students: RosterRow[] = rosters[0] ?? [];
   const periods = [...new Set(lessons.map((l) => l.period))];
   const E = en.lessons;
@@ -147,7 +151,7 @@ async function PrintLessonsContent({ searchParams }: PageProps<"/[lang]/lessons/
                   ))}
                 </tbody>
               </table>
-              <p className="mt-6">{both(`${en.attendance.signature}: ____________________`, `${ar.attendance.signature}: ____________________`)}</p>
+              <SignedFoot signed={lastPerPerson(signed)} />
             </>
           )}
         </section>

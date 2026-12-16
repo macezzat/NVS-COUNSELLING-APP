@@ -12,6 +12,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<"/api/a
   const lang = hasLocale(rawLang) ? rawLang : "en";
   const state = await getSignInState();
   if (state.kind !== "staff") return NextResponse.redirect(`${request.nextUrl.origin}/${lang}/sign-in`);
+  if (!state.user.signed) return NextResponse.redirect(`${request.nextUrl.origin}/${lang}/signature`);
   const { id } = await params;
   const supabase = await createClient();
   const { data: path, error } = await supabase.rpc("log_document_view", { p_document: id });

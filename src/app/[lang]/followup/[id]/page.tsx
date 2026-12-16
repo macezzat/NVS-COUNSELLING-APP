@@ -14,8 +14,11 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup, isoToday } from "@/lib/control/load";
 import { loadCase } from "@/lib/followup/load";
 import { CASE_ACTIONS, countedDays, limitsFrom, missingContacts } from "@/lib/followup/rules";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 import { addCaseAction, closeCase } from "../../contacts/actions";
+import { SignedLines, SignNote } from "@/components/signature/Signed";
 
 const ID = /^[0-9a-f-]{36}$/;
 
@@ -27,7 +30,8 @@ async function CaseContent({ params, searchParams }: PageProps<"/[lang]/followup
   const f = t.followup;
   const current = await currentSetup();
   // The access rules return the case only to people of the student's building.
-  const data = current && ID.test(id) ? await loadCase(await createClient(), current.yearId, id) : null;
+  const supabase = await createClient();
+  const data = current && ID.test(id) ? await loadCase(supabase, current.yearId, id) : null;
   const back = <Link href={`/${locale}/followup`} className="text-sm underline">{f.viewCases}</Link>;
   if (!current || !data) {
     return (
@@ -40,6 +44,7 @@ async function CaseContent({ params, searchParams }: PageProps<"/[lang]/followup
     );
   }
   const { case: c, marks, contacts, actions } = data;
+  const signed = (await Promise.all([loadSigned(supabase, "followup_cases", [c.id]), loadSigned(supabase, "followup_actions", actions.map((x) => x.id)), loadSigned(supabase, "parent_contacts", contacts.map((x) => x.id))])).flat();
   const building = current.setup.classes.find((x) => x.code === c.student.classCode)?.buildingCode ?? "";
   const writes = can(user, "followup.write", { buildingCode: building });
   const open = c.status === "open";
@@ -137,9 +142,17 @@ async function CaseContent({ params, searchParams }: PageProps<"/[lang]/followup
               </label>
               <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">{f.note}<input type="text" name="note" maxLength={500} className={input} /></label>
               <button type="submit" className={buttonLight}>{f.add}</button>
+              <SignNote className="w-full" />
             </form>
           )}
         </LeafCard>
+
+        {signed.length > 0 && (
+          <LeafCard>
+            <h2 className="mb-3 font-medium">{t.signature.signedHead}</h2>
+            <SignedLines items={lastPerPerson(signed).map((x) => ({ signed: x }))} />
+          </LeafCard>
+        )}
 
         {writes && open && (
           <LeafCard>
@@ -149,6 +162,7 @@ async function CaseContent({ params, searchParams }: PageProps<"/[lang]/followup
                 {hidden}
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">{f.caseOutcome}<input type="text" name="outcome" required maxLength={500} className={input} /></label>
                 <button type="submit" className={button}>{f.closeCase}</button>
+                <SignNote className="w-full" />
               </form>
             )}
           </LeafCard>

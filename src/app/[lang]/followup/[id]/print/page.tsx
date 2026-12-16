@@ -14,6 +14,9 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
 import { loadCase } from "@/lib/followup/load";
 import { countedDays, followUpCounts, limitsFrom, missingContacts } from "@/lib/followup/rules";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 /** Follow-up case sheet for the file (bilingual, A4). */
@@ -22,7 +25,8 @@ async function PrintCaseContent({ params }: PageProps<"/[lang]/followup/[id]/pri
   const user = await requireUser(locale);
   const { id } = await params;
   const current = await currentSetup();
-  const data = current && /^[0-9a-f-]{36}$/.test(id) ? await loadCase(await createClient(), current.yearId, id) : null;
+  const supabase = await createClient();
+  const data = current && /^[0-9a-f-]{36}$/.test(id) ? await loadCase(supabase, current.yearId, id) : null;
   if (!current || !data) {
     return (
       <AppShell user={user}>
@@ -31,6 +35,13 @@ async function PrintCaseContent({ params }: PageProps<"/[lang]/followup/[id]/pri
     );
   }
   const { case: c, marks, contacts, actions } = data;
+  const signed = (
+    await Promise.all([
+      loadSigned(supabase, "followup_cases", [c.id]),
+      loadSigned(supabase, "followup_actions", actions.map((x) => x.id)),
+      loadSigned(supabase, "parent_contacts", contacts.map((x) => x.id)),
+    ])
+  ).flat();
   const limits = limitsFrom(current.setup.targets);
   const n = followUpCounts(marks, limits, current.setup.year.t2Start);
   const missing = c.status === "open" ? missingContacts(c) : [];
@@ -63,7 +74,7 @@ async function PrintCaseContent({ params }: PageProps<"/[lang]/followup/[id]/pri
           </table>
           <h2 className="mb-1 mt-4 font-medium">{both(E.contactHistory, A.contactHistory)}</h2>
           {contacts.length === 0 ? <p>{both(E.contactsNone, A.contactsNone)}</p> : <ContactTable contacts={[...contacts].reverse()} showStudent={false} />}
-          <h2 className="mb-1 mt-4 font-medium">{both(E.actionsTitle, A.actionsTitle)}</h2>
+          <h2 className="mb-1 mt-4 break-inside-avoid break-after-avoid font-medium">{both(E.actionsTitle, A.actionsTitle)}</h2>
           {actions.length === 0 ? <p>{both(E.actionsNone, A.actionsNone)}</p> : (
             <table className="w-full border-collapse">
               <tbody>
@@ -77,7 +88,7 @@ async function PrintCaseContent({ params }: PageProps<"/[lang]/followup/[id]/pri
               </tbody>
             </table>
           )}
-          <p className="mt-6">{both(`${E.signature}: ____________________`, `${A.signature}: ____________________`)}</p>
+          <SignedFoot signed={lastPerPerson(signed)} />
         </section>
       </main>
     </AppShell>

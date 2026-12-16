@@ -4,6 +4,7 @@ import { button, buttonLight, input } from "@/components/attendance/text";
 import { fill, isolateDates } from "@/components/control/text";
 import type en from "@/i18n/dictionaries/en.json";
 import type { Contact } from "@/lib/followup/load";
+import { SignNote } from "@/components/signature/Signed";
 
 export type FollowupStrings = (typeof en)["followup"];
 export const pick = (map: object, key: string) => (map as Record<string, string>)[key] ?? key;
@@ -74,6 +75,7 @@ export function ContactItem({ c, f, locale, today, writes, back, showStudent = t
                 </label>
                 <button type="submit" name="intent" value="close" className={button}>{f.closeContact}</button>
                 <button type="submit" name="intent" value="keep" className={buttonLight}>{f.keepOpen}</button>
+                <SignNote className="w-full" />
               </form>
             </details>
           )}
@@ -86,6 +88,7 @@ export function ContactItem({ c, f, locale, today, writes, back, showStudent = t
                 <input type="text" name="reason" required maxLength={300} className={input} />
               </label>
               <button type="submit" className={buttonLight}>{f.cancelContact}</button>
+              <SignNote className="w-full" />
             </form>
           </details>
         </div>

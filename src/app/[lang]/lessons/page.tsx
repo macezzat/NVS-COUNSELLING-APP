@@ -14,6 +14,7 @@ import { loadLessons, type Lesson } from "@/lib/lessons/load";
 import { lessonLimits, lessonQuery } from "@/lib/lessons/rules";
 import { createClient } from "@/lib/supabase/server";
 import { cancelCover, startCover } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 /** A teacher's lessons today, and finding a lesson to cover. */
 async function MyLessonsContent({ searchParams }: PageProps<"/[lang]/lessons">) {
@@ -48,6 +49,7 @@ async function MyLessonsContent({ searchParams }: PageProps<"/[lang]/lessons">) 
       <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <h1 className="text-2xl font-medium">{s.title}</h1>
         {minutes !== null && <p className="mt-1 text-sm text-nvs-grey">{fill(s.intro, { minutes })}</p>}
+        <SignNote className="mt-1" />
         <Flash ok={params.cancelled ? s.coverCancelled : null} error={error} />
         {!current ? (
           <LeafCard className="mt-6">{s.noYear}</LeafCard>

@@ -12,8 +12,11 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
 import { OUTCOMES, warningState, weekEnd } from "@/lib/lessons/follow-up";
 import { loadWarning, loadWarningLessons, recordMinutes } from "@/lib/lessons/follow-up-load";
+import { loadReceipts, loadSigned, loadTexts } from "@/lib/signature/load";
+import { signedField } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
-import { cancelWarning, recordHrAction, recordOutcome, replyWarning } from "../actions";
+import { cancelWarning, confirmReceipt, recordHrAction, recordOutcome, replyWarning } from "../actions";
+import { SignedLines, SignNote } from "@/components/signature/Signed";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -26,7 +29,22 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
   const supabase = await createClient();
   const [current, w] = await Promise.all([currentSetup(), UUID.test(id) ? loadWarning(supabase, id) : undefined]);
   if (!current || !w) return <NoAccess user={user} text={d.warningNotFound} />;
-  const lessons = await loadWarningLessons(supabase, id);
+  const [lessons, entries, receipts, texts] = await Promise.all([
+    loadWarningLessons(supabase, id),
+    loadSigned(supabase, "duty_warnings", [id]),
+    loadReceipts(supabase, [id]),
+    loadTexts(supabase),
+  ]);
+  const receipt = receipts.get(id);
+  const receiptText = texts.find((x) => x.code === "RECEIPT");
+  const acts = t.signature.actions;
+  const signed = [
+    { what: acts.receipt, signed: receipt && (await loadSigned(supabase, "acknowledgements", [receipt.id]))[0] },
+    { what: acts.reply, signed: signedField(entries, "reply") },
+    { what: acts.outcome, signed: signedField(entries, "outcome_at") },
+    { what: acts.hr, signed: signedField(entries, "hr_at") },
+    { what: acts.cancel, signed: signedField(entries, "cancelled_at") },
+  ].flatMap((x) => (x.signed ? [{ what: x.what, signed: x.signed }] : []));
   const errors = d.errors as Record<string, string>;
   const state = warningState(w);
   const level = String(w.level) as keyof typeof d.levels;
@@ -109,6 +127,26 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
           )}
         </LeafCard>
 
+        {open && (w.mine || !receipt) && (
+          <LeafCard accent={w.mine && !receipt}>
+            <h2 className="font-medium">{t.signature.receiptHead}</h2>
+            {receipt || !w.mine ? (
+              <p className="mt-2 text-sm" data-testid="receipt">
+                {receipt ? fill(t.signature.receiptDone, { date: stampDate(receipt.at) }) : t.signature.receiptNone}
+              </p>
+            ) : (
+              <form action={confirmReceipt} className="mt-2 space-y-3" data-testid="receipt-form">
+                {hidden}
+                <p className="text-sm">{ar ? receiptText?.body_ar : receiptText?.body_en}</p>
+                <button type="submit" className={button}>
+                  {t.signature.receiptButton}
+                </button>
+                <SignNote />
+              </form>
+            )}
+          </LeafCard>
+        )}
+
         {(w.level < 4 || w.mine || w.reply) && (
           <LeafCard>
             <h2 className="font-medium">{d.replyTitle[level]}</h2>
@@ -126,6 +164,7 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
                 <button type="submit" className={button}>
                   {d.sendReply}
                 </button>
+                <SignNote />
               </form>
             )}
           </LeafCard>
@@ -170,6 +209,7 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
                   <button type="submit" className={button}>
                     {d.saveOutcome}
                   </button>
+                  <SignNote />
                 </form>
               </details>
             )}
@@ -192,8 +232,16 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
                 <button type="submit" className={button}>
                   {d.saveOutcome}
                 </button>
+                <SignNote />
               </form>
             )}
+          </LeafCard>
+        )}
+
+        {signed.length > 0 && (
+          <LeafCard>
+            <h2 className="mb-3 font-medium">{t.signature.signedHead}</h2>
+            <SignedLines items={signed} />
           </LeafCard>
         )}
 
@@ -210,6 +258,7 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
               <button type="submit" className={buttonLight}>
                 {d.cancel}
               </button>
+              <SignNote className="w-full" />
             </form>
           </details>
         )}

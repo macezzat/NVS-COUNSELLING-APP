@@ -16,6 +16,7 @@ import { CHECK_RESULTS, lessonLimits, lessonQuery, type CheckKind } from "@/lib/
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { recordCheck } from "../actions";
+import { SignNote } from "@/components/signature/Signed";
 
 /** Lesson attendance of a building: students to look for first, then every class by period. */
 async function BuildingLessonsContent({ searchParams }: PageProps<"/[lang]/lessons/building">) {
@@ -122,6 +123,7 @@ async function BuildingLessonsContent({ searchParams }: PageProps<"/[lang]/lesso
         <button type="submit" className={c.result ? buttonLight : button}>
           {s.saveResult}
         </button>
+        <SignNote className="w-full" />
       </form>
     );
     return (

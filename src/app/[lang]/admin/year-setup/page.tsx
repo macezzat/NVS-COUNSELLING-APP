@@ -10,6 +10,7 @@ import type { Issue, YearSetup } from "@/lib/setup/types";
 import { createClient } from "@/lib/supabase/server";
 import { schoolToday } from "@/lib/time/school-date";
 import { applyImport, makeCurrent, uploadWorkbook } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const button = "rounded-full bg-nvs-blue px-5 py-2 text-white";
 const smallButton = "rounded-full border border-nvs-blue px-3 py-1 text-xs";
@@ -63,6 +64,7 @@ async function YearSetupContent({ searchParams }: PageProps<"/[lang]/admin/year-
       <main className="mx-auto max-w-5xl p-6">
         <h1 className="text-2xl font-medium">{s.title}</h1>
         <p className="mt-1 text-nvs-grey">{s.intro}</p>
+        <SignNote className="mt-1" />
         {(params.applied || params.current) && (
           <p role="status" data-testid="flash" className="mt-3">
             {params.applied ? s.applied : s.madeCurrent}

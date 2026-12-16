@@ -15,6 +15,9 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
 import { weekEnd } from "@/lib/lessons/follow-up";
 import { loadWarning, loadWarningLessons, recordMinutes } from "@/lib/lessons/follow-up-load";
+import { SignedPicture, SignedText } from "@/components/signature/Signed";
+import { loadReceipts, loadSigned, type Signed } from "@/lib/signature/load";
+import { signedField } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -29,11 +32,20 @@ async function PrintWarningContent({ params }: PageProps<"/[lang]/warnings/[id]/
   const supabase = await createClient();
   const [current, w] = await Promise.all([currentSetup(), UUID.test(id) ? loadWarning(supabase, id) : undefined]);
   if (!current || !w) return <NoAccess user={user} text={t.duty.warningNotFound} />;
-  const lessons = await loadWarningLessons(supabase, id);
+  const [lessons, entries, receipts] = await Promise.all([loadWarningLessons(supabase, id), loadSigned(supabase, "duty_warnings", [id]), loadReceipts(supabase, [id])]);
+  const receipt = receipts.get(id);
+  // Signatures come only from what each person did: the reply or the receipt, the decision, the HR action. The rest stays blank.
+  const signedBy: Record<string, Signed | undefined> = {
+    staff: signedField(entries, "reply") ?? (receipt && (await loadSigned(supabase, "acknowledgements", [receipt.id]))[0]),
+    HR_HEAD: signedField(entries, "hr_at"),
+    ...(w.issuer_role !== "HR_HEAD" ? { [w.issuer_role]: signedField(entries, "outcome_at") } : {}),
+  };
   const [E, A, LE, LA] = [enText.duty, arText.duty, enText.lessons, arText.lessons];
   const minutes = recordMinutes(current.setup) ?? "";
   const week = { from: noBreak(w.week_start), to: noBreak(weekEnd(w.week_start)) };
   const level = String(w.level) as keyof typeof E.levels;
+  // HR signs its own level and a case the Principal referred; with all four posts the rows are lower, to stay on one sheet.
+  const signers = SIGNATURES.filter((s, i) => i < w.level || (s === "HR_HEAD" && w.outcome === "hr_referral"));
   const row = (en: string, ar: string, value: ReactNode) => (
     <tr>
       <th className={`${cell} w-[34%] bg-gray-100 font-medium`}>
@@ -59,7 +71,7 @@ async function PrintWarningContent({ params }: PageProps<"/[lang]/warnings/[id]/
         {by}
       </div>
     ) : (
-      <div className="h-12 break-inside-avoid border border-gray-400" />
+      <div className="h-10 break-inside-avoid border border-gray-400" />
     );
   const outcome = w.outcome as keyof typeof E.outcomes | null;
 
@@ -145,10 +157,10 @@ async function PrintWarningContent({ params }: PageProps<"/[lang]/warnings/[id]/
 
           {part("outcome")}
           {written(
-            [w.outcome_text, w.hr_text].filter(Boolean).join("\n\n") || null,
+            [w.outcome_text, w.hr_text].filter(Boolean).join("\n") || null,
             <p className="mt-1 text-gray-600">
-              {outcome && <Both en={`${E.decision}: ${E.outcomes[outcome]}, ${stampDate(w.outcome_at!)}`} ar={`${A.decision}: ${A.outcomes[outcome]}`} />}
-              {w.hr_at && <Both en={`${E.hrTitle}, ${stampDate(w.hr_at)}`} ar={A.hrTitle} />}
+              {outcome && <Pair en={`${E.decision}: ${E.outcomes[outcome]}, ${stampDate(w.outcome_at!)}`} ar={`${A.decision}: ${A.outcomes[outcome]}`} />}
+              {w.hr_at && <Pair en={`${E.hrTitle}, ${stampDate(w.hr_at)}`} ar={A.hrTitle} />}
             </p>,
           )}
           {w.cancelled_at && (
@@ -166,20 +178,31 @@ async function PrintWarningContent({ params }: PageProps<"/[lang]/warnings/[id]/
               <tbody>
                 {(
                   [
-                    [E.staffMember, A.staffMember],
-                    ...SIGNATURES.filter((_, i) => i < w.level).map((r) => [enText.duty.signers[r], arText.duty.signers[r]] as const),
+                    ["staff", E.staffMember, A.staffMember],
+                    ...signers.map((r) => [r, enText.duty.signers[r], arText.duty.signers[r]] as const),
                   ] as const
-                ).map(([e, a]) => (
+                ).map(([k, e, a]) => {
+                  const by = signedBy[k];
+                  return (
                   <tr key={e}>
                     <th className={`${cell} w-[34%] bg-gray-100 font-medium`}>
                       <Pair en={e} ar={a} />
                     </th>
-                    <td className={`${cell} h-8`} />
-                    <td className={`${cell} w-[28%] text-gray-600`}>
-                      {E.signDate} <span className="ar">{A.signDate}</span>
+                    <td className={`${cell} ${signers.length > 3 ? "h-6.5" : "h-8"}`}>{by && <SignedPicture s={by} />}</td>
+                    <td className={`${cell} w-[38%] text-gray-600`}>
+                      {by ? (
+                        <div className="text-[6.5pt] leading-tight">
+                          <SignedText s={by} posts={false} />
+                        </div>
+                      ) : (
+                        <>
+                          {E.signDate} <span className="ar">{A.signDate}</span>
+                        </>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

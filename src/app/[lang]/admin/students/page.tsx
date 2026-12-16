@@ -11,6 +11,7 @@ import { loadRoutes, loadYearStudents } from "@/lib/students/load";
 import type { Issue, StudentImport } from "@/lib/students/types";
 import { createClient } from "@/lib/supabase/server";
 import { applyStudents, uploadStudents } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const button = "rounded-full bg-nvs-blue px-5 py-2 text-white";
 const linkButton = "inline-block rounded-full border border-nvs-blue px-4 py-2 text-sm";
@@ -216,6 +217,7 @@ async function StudentImportContent({ searchParams }: PageProps<"/[lang]/admin/s
                   <button type="submit" className={button}>
                     {s.apply}
                   </button>
+                  <SignNote />
                 </form>
               )}
             </div>

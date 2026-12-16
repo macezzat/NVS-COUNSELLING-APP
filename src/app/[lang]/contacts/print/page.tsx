@@ -9,6 +9,9 @@ import { getDictionary, getLocale } from "@/i18n/dictionaries";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, isoToday } from "@/lib/control/load";
 import { followupBuildings, loadContacts } from "@/lib/followup/load";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 /** Parent Contact Log for the file (bilingual, A4), with the filters of the log page. */
@@ -24,7 +27,9 @@ async function PrintContactsContent({ searchParams }: PageProps<"/[lang]/contact
       </AppShell>
     );
   }
-  const contacts = (await loadContacts(await createClient(), current.yearId, x.query)).reverse();
+  const supabase = await createClient();
+  const contacts = (await loadContacts(supabase, current.yearId, x.query)).reverse();
+  const signed = await loadSigned(supabase, "parent_contacts", contacts.map((c) => c.id));
   return (
     <AppShell user={user}>
       <main className="py-6 print:py-0">
@@ -37,7 +42,7 @@ async function PrintContactsContent({ searchParams }: PageProps<"/[lang]/contact
               : both(`${E.from} ${noBreak(x.from)} ${E.to.toLowerCase()} ${noBreak(x.to)}`, `${A.from} ${noBreak(x.from)} ${A.to} ${noBreak(x.to)}`)}
           </p>
           {contacts.length === 0 ? <p>{both(E.contactsNone, A.contactsNone)}</p> : <ContactTable contacts={contacts} showStudent />}
-          <p className="mt-6">{both(`${E.signature}: ____________________`, `${A.signature}: ____________________`)}</p>
+          <SignedFoot signed={lastPerPerson(signed)} />
         </section>
       </main>
     </AppShell>

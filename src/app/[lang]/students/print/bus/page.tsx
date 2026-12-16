@@ -10,6 +10,9 @@ import { buildingsFor } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, isoToday } from "@/lib/control/load";
 import { loadRoutes, loadYearStudents } from "@/lib/students/load";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 const cell = "border border-gray-400 p-1 align-top";
@@ -35,6 +38,9 @@ async function BusRosterContent({ searchParams }: PageProps<"/[lang]/students/pr
   }
   const supabase = await createClient();
   const [students, routes] = await Promise.all([loadYearStudents(supabase, current.yearId, current.setup), loadRoutes(supabase, current.yearId)]);
+  // Signed when today's check of this building was done in the app; otherwise the list is signed by hand.
+  const { data: check } = await supabase.from("bus_checks").select("id").eq("academic_year_id", current.yearId).eq("building_code", building.code).eq("on_date", isoToday()).maybeSingle();
+  const signed = check ? await loadSigned(supabase, "bus_checks", [check.id]) : [];
   const bus = students.filter((x) => x.buildingCode === building.code && x.bus && x.status === "enrolled");
   const byRoute = routes.map((r) => ({ route: r, students: bus.filter((x) => x.routeCode === r.code) })).filter((g) => g.students.length > 0);
   const E = en.students.print;
@@ -93,7 +99,7 @@ async function BusRosterContent({ searchParams }: PageProps<"/[lang]/students/pr
               </div>
             ))
           )}
-          <p className="mt-6">{both(`${E.signature}: ____________________`, `${A.signature}: ____________________`)}</p>
+          <SignedFoot signed={lastPerPerson(signed)} />
         </section>
       </main>
     </AppShell>

@@ -14,6 +14,9 @@ import { requireUser } from "@/lib/auth/session";
 import { isoToday } from "@/lib/control/load";
 import { deductionState, totalMarks } from "@/lib/lessons/follow-up";
 import { dutyAccess, loadDeductions, type DeductionRow } from "@/lib/lessons/follow-up-load";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 const cell = "border border-gray-400 p-1 align-top text-start";
@@ -23,7 +26,9 @@ async function PrintMarksContent() {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
   const user = await requireUser(locale);
   if (!dutyAccess(user).marks) return <NoAccess user={user} text={t.duty.noAccess} />;
-  const approved = (await loadDeductions(await createClient())).filter((r) => deductionState(r) === "approved");
+  const supabase = await createClient();
+  const approved = (await loadDeductions(supabase)).filter((r) => deductionState(r) === "approved");
+  const signed = await loadSigned(supabase, "mark_deductions", approved.map((r) => r.id));
   const lines = new Map<string, DeductionRow[]>();
   for (const r of approved) {
     const key = `${r.student_no}|${r.subject_en}|${r.term}`;
@@ -92,9 +97,12 @@ async function PrintMarksContent() {
             </table>
           )}
           {lines.size > 0 && (
-            <p className="mt-2 font-semibold">
-              <Both en={fill(E.totalApproved, { n: totalMarks(approved) })} ar={fill(A.totalApproved, { n: totalMarks(approved) })} />
-            </p>
+            <>
+              <p className="mt-2 font-semibold">
+                <Both en={fill(E.totalApproved, { n: totalMarks(approved) })} ar={fill(A.totalApproved, { n: totalMarks(approved) })} />
+              </p>
+              <SignedFoot signed={lastPerPerson(signed)} />
+            </>
           )}
         </section>
       </main>

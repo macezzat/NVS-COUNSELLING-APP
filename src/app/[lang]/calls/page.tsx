@@ -16,6 +16,7 @@ import { CONTACT_OUTCOMES } from "@/lib/followup/rules";
 import { formatPhone } from "@/lib/students/phone";
 import { createClient } from "@/lib/supabase/server";
 import { logContact } from "../contacts/actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const STATE = { known: "bg-nvs-blue text-white", tried: "bg-amber-100 text-amber-900", open: "bg-nvs-red text-white" };
 
@@ -152,6 +153,7 @@ async function CallsContent({ searchParams }: PageProps<"/[lang]/calls">) {
                   <p className="text-xs text-nvs-grey sm:col-span-2">{f.givenHint}</p>
                   <label className="flex items-center gap-2"><input type="checkbox" name="actionNeeded" className="size-5" />{f.actionNeeded}</label>
                   <div className="sm:text-end"><button type="submit" className={button}>{f.save}</button></div>
+                  <SignNote className="sm:col-span-2" />
                 </form>
               </details>
             )}

@@ -12,6 +12,7 @@ import { currentSetup, isoToday } from "@/lib/control/load";
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { confirmRoster } from "../actions";
+import { SignNote } from "@/components/signature/Signed";
 
 async function BusContent({ searchParams }: PageProps<"/[lang]/attendance/bus">) {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
@@ -34,6 +35,7 @@ async function BusContent({ searchParams }: PageProps<"/[lang]/attendance/bus">)
       <main className="mx-auto max-w-4xl p-4 sm:p-6">
         <h1 className="text-2xl font-medium">{s.busPageTitle}</h1>
         <p className="mt-1 text-sm text-nvs-grey">{fill(s.busPageIntro, { time: clock(deadline) })}</p>
+        <SignNote className="mt-1" />
         <Flash ok={params.saved ? s.saved : null} error={error} />
         {!schoolDay ? (
           <LeafCard className="mt-5">{current ? s.noDay : s.noYear}</LeafCard>

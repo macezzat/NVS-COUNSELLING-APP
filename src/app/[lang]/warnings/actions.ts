@@ -35,6 +35,13 @@ export async function replyWarning(form: FormData) {
   done(`/${lang}/warnings/${id}`, error);
 }
 
+export async function confirmReceipt(form: FormData) {
+  const { lang, id, supabase } = await read(form);
+  if (!id) return done(`/${lang}/warnings`, { message: "not_found" });
+  const { error } = await supabase.rpc("acknowledge_warning", { p_id: id, p_language: lang });
+  done(`/${lang}/warnings/${id}`, error);
+}
+
 export async function recordOutcome(form: FormData) {
   const { lang, id, text, supabase } = await read(form);
   if (!id) return done(`/${lang}/warnings`, { message: "not_found" });

@@ -12,6 +12,9 @@ import { attendanceAccess, loadRegisterDay } from "@/lib/attendance/load";
 import { countStatuses, STATUSES } from "@/lib/attendance/rules";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, isoToday } from "@/lib/control/load";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
+import { signedField } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 
 const cell = "border border-gray-400 p-1 align-top";
@@ -34,8 +37,11 @@ async function PrintRegisterContent({ searchParams }: PageProps<"/[lang]/attenda
     );
   }
   const date = dateParam(params.date, isoToday());
-  const day = await loadRegisterDay(await createClient(), current.yearId, [cls.code], date);
-  const done = day.registers.get(cls.code)?.completedAt ?? null;
+  const supabase = await createClient();
+  const day = await loadRegisterDay(supabase, current.yearId, [cls.code], date);
+  const register = day.registers.get(cls.code);
+  const signed = register ? await loadSigned(supabase, "attendance_registers", [register.id]) : [];
+  const done = register?.completedAt ?? null;
   const counts = countStatuses(day.students.length, [...day.entries.values()]);
   const E = en.attendance;
   const A = ar.attendance;
@@ -100,7 +106,7 @@ async function PrintRegisterContent({ searchParams }: PageProps<"/[lang]/attenda
               })}
             </tbody>
           </table>
-          <p className="mt-6">{both(`${E.signature}: ____________________`, `${A.signature}: ____________________`)}</p>
+          <SignedFoot signed={[done ? signedField(signed, "completed_at") : undefined]} />
         </section>
       </main>
     </AppShell>

@@ -13,9 +13,12 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup, isoToday } from "@/lib/control/load";
 import { findLesson, lessonAccess, lessonKey, loadLessonRoster, loadLessons, type RosterRow } from "@/lib/lessons/load";
 import { defaultMark, lessonNeedsReason, lessonQuery, type LessonStatus } from "@/lib/lessons/rules";
+import { loadSigned } from "@/lib/signature/load";
+import { lastPerPerson } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { saveLesson } from "../actions";
+import { SignedLines, SignNote } from "@/components/signature/Signed";
 
 /** One lesson's class list: the teacher (or the one covering) records it today; the building's staff read it. */
 async function TakeContent({ searchParams }: PageProps<"/[lang]/lessons/take">) {
@@ -58,6 +61,8 @@ async function TakeContent({ searchParams }: PageProps<"/[lang]/lessons/take">) 
   const note = (r: RosterRow) => (r.left_earlier ? s.leftEarlier : r.morning && morning[r.morning] ? fill(morning[r.morning], { time: r.arrived_at?.slice(0, 5) ?? "" }) : null);
   const groupLink = `/${locale}/lessons/group?${lessonQuery(lesson)}`;
 
+  const signed = lesson.register_id ? await loadSigned(supabase, "lesson_registers", [lesson.register_id]) : [];
+
   return shell(
     <>
       <Link href={own ? `/${locale}/lessons` : checkPath(locale, lesson.building_code, date)} className="text-sm underline">
@@ -99,6 +104,11 @@ async function TakeContent({ searchParams }: PageProps<"/[lang]/lessons/take">) 
         <p className="mt-1 text-sm" data-testid="not-recorded">
           {s.notRecordedYet}
         </p>
+      )}
+      {signed.length > 0 && (
+        <div className="mt-3">
+          <SignedLines items={lastPerPerson(signed).map((x) => ({ signed: x }))} />
+        </div>
       )}
       {!roster.length && <LeafCard className="mt-4">{s.noStudents}</LeafCard>}
 
@@ -162,6 +172,7 @@ async function TakeContent({ searchParams }: PageProps<"/[lang]/lessons/take">) 
               </button>
             </div>
           )}
+          <SignNote className="mt-2" />
         </form>
       )}
     </>,

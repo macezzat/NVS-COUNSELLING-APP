@@ -15,6 +15,7 @@ import { currentSetup, isoToday } from "@/lib/control/load";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { cancelLate, recordLate } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const MAX = 30;
 
@@ -146,6 +147,7 @@ async function LateContent({ searchParams }: PageProps<"/[lang]/late">) {
                 {s.search}
               </Link>
             </div>
+            <SignNote className="sm:col-span-2" />
           </form>
         </LeafCard>
       ) : (
@@ -227,6 +229,7 @@ async function LateContent({ searchParams }: PageProps<"/[lang]/late">) {
                   <button type="submit" className={buttonLight}>
                     {s.cancel}
                   </button>
+                  <SignNote className="w-full" />
                 </form>
               </details>
             </li>

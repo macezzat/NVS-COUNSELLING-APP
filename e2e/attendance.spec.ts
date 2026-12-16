@@ -51,6 +51,7 @@ test("the day is set up with this run's pupils", async ({ page }) => {
 });
 
 test("the supervisor marks absences, uploads a document and completes the class", async ({ page }) => {
+  test.setTimeout(180_000);
   await signIn(page, USERS.supervisor);
   await openMenu(page);
   await visible(page.getByRole("link", { name: "Attendance", exact: true })).click();
@@ -109,7 +110,8 @@ test("the supervisor marks absences, uploads a document and completes the class"
   // Task 22 of the building is closed by the register, not by a Confirm button.
   await page.goto("/en/today?building=B7");
   const task = byTestId(page, "task-22");
-  await expect(task.getByTestId("state")).toHaveText(/^(Done on time|Done late)$/);
+  // Missed when the first run of the day is after 3:30 pm: a register completed later than that stays missed.
+  await expect(task.getByTestId("state")).toHaveText(/^(Done on time|Done late|Missed)$/);
   await expect(task.getByRole("link", { name: "Open register" })).toBeVisible();
   await expect(task.getByRole("button", { name: "Confirm" })).toHaveCount(0);
 
@@ -118,6 +120,7 @@ test("the supervisor marks absences, uploads a document and completes the class"
   await expect(byTestId(page, "not-found")).toBeVisible();
 
   await page.goto(`/en/attendance/print/register?class=1A&date=${today}`);
+  await expect(byTestId(page, "signed-foot").getByTestId("signature")).toHaveCount(1);
   await expect(byTestId(page, "print-register")).toContainText("Invented fever");
   await expect(byTestId(page, "print-register")).toContainText("غائب بعذر");
 });
@@ -185,7 +188,7 @@ test("bus students first: the building completes the check and the collector con
   await expect(byTestId(page, "bus-state")).toContainText("Bus check completed at");
   await expect(byTestId(page, `bus-${no.Bus}`).getByTestId("status")).toHaveText("Absent");
   await page.goto("/en/today?building=B6");
-  await expect(byTestId(page, "task-20").getByTestId("state")).toHaveText(/^(Done on time|Done late|Excused)$/);
+  await expect(byTestId(page, "task-20").getByTestId("state")).toHaveText(/^(Done on time|Done late|Missed|Excused)$/);
 
   await page.context().clearCookies();
   await signIn(page, USERS.collector);

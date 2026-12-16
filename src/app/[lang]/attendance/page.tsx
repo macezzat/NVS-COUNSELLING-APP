@@ -15,6 +15,7 @@ import { loadRoutes } from "@/lib/students/load";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { saveBusCheck } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 async function AttendanceContent({ searchParams }: PageProps<"/[lang]/attendance">) {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
@@ -163,6 +164,7 @@ async function AttendanceContent({ searchParams }: PageProps<"/[lang]/attendance
                   </button>
                 </div>
               )}
+              <SignNote className="mt-2" />
             </form>
             {isToday && status?.bus_completed_at && access.takes(building.code) && <p className="mt-3 text-sm text-nvs-grey">{s.busCorrect}</p>}
           </div>

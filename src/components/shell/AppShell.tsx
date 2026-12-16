@@ -52,6 +52,8 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   if (can(user, "setup.import")) items.push({ href: `/${locale}/admin/year-setup`, label: t.nav.yearSetup });
   if (can(user, "students.manage")) items.push({ href: `/${locale}/admin/students`, label: t.nav.studentImport });
   if (can(user, "timetable.manage")) items.push({ href: `/${locale}/admin/timetable`, label: t.nav.timetable });
+  if (can(user, "staff.manage") || can(user, "warnings.hr")) items.push({ href: `/${locale}/admin/signatures`, label: t.nav.signatures });
+  items.push({ href: `/${locale}/signature`, label: t.nav.mySignature });
   items.push({ href: `/${locale}/print-preview`, label: t.nav.printPreview });
 
   const switchClass = "rounded-full border border-white/60 px-4 py-1 text-sm text-white hover:bg-white/10";

@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { isoToday } from "@/lib/control/load";
 import { createClient } from "@/lib/supabase/server";
 import { assignCover, recordAbsence } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const input = "rounded-lg border border-nvs-line bg-white px-3 py-2";
 
@@ -81,6 +82,7 @@ async function CoverContent({ searchParams }: PageProps<"/[lang]/admin/cover">) 
                 {c.record}
               </button>
             </div>
+            <SignNote className="sm:col-span-2" />
           </form>
         </LeafCard>
 
@@ -121,6 +123,7 @@ async function CoverContent({ searchParams }: PageProps<"/[lang]/admin/cover">) 
                       <button type="submit" className="rounded-full bg-nvs-blue px-5 py-2 text-white">
                         {c.assign}
                       </button>
+                      <SignNote className="w-full" />
                     </form>
                   )}
                 </LeafCard>

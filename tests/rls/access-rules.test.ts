@@ -13,6 +13,7 @@ import { checkKind } from "@/lib/lessons/rules";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
 import { datesBetween } from "@/lib/setup/school-days";
 import { buildXlsx, controlTestSheets, inventedSheets } from "@/lib/setup/test-workbook";
+import { ensureSignedUp, inventedSignature } from "@/lib/signature/test-signatures";
 import type { Database, Json } from "@/lib/supabase/types";
 
 config({ path: ".env.development.local", quiet: true });
@@ -33,6 +34,8 @@ async function as(email: string): Promise<Client> {
   const c = anon();
   const { error } = await c.auth.signInWithPassword({ email, password });
   if (error) throw new Error(`${email}: ${error.message}`);
+  // Nothing can be saved without a signature (step 8C).
+  await ensureSignedUp(c, email);
   signedIn.set(email, c);
   return c;
 }
@@ -1066,5 +1069,115 @@ describe("lessons not recorded, warnings, subject absence and lateness marks", (
         expect(results[k].data ?? null, JSON.stringify(c)).toBe(subjectAbsence(c));
       }
     }
+  });
+});
+
+describe("signatures, acknowledgements and the sealed log", () => {
+  const OFFICER = "registration@nvs-dev.test";
+  const HR = "hr.head@nvs-dev.test";
+  const TEACHER = "teacher@nvs-dev.test";
+  const COUNSELLOR = "counsellor.b7@nvs-dev.test";
+  const dev = (fn: string, args: object = {}) => head.rpc(fn as never, args as never) as unknown as Promise<{ data: unknown; error: { message: string } | null }>;
+  const png = (name: string) => Buffer.from(inventedSignature(name)).toString("base64");
+  const codes = async (c: Client) => (await c.from("acknowledgement_texts").select("code, version").eq("required", true)).data!.map((t) => `${t.code}:${t.version}`);
+
+  it("signed-out visitors read nothing; nobody reads, writes or changes the evidence directly", async () => {
+    // The pictures are left out of the generated types: the app never reads that table.
+    const pictures = "staff_signatures" as "audit_seals";
+    for (const table of [pictures, "acknowledgement_texts", "acknowledgements", "audit_seals"] as const) {
+      expect((await anon().from(table).select("*").limit(1)).data ?? [], table).toEqual([]);
+      expect((await head.from(table).insert({} as never)).error, table).not.toBeNull();
+    }
+    for (const c of [head, await as(HR), await as(ADMIN)]) expect((await c.from(pictures).select("id")).data ?? []).toEqual([]);
+    expect((await anon().rpc("signature_state")).error).not.toBeNull();
+    const { data: entry } = await head.from("audit_log").select("id").order("id", { ascending: false }).limit(1).single();
+    expect((await head.from("audit_log").update({ reason: "changed" }).eq("id", entry!.id)).error).not.toBeNull();
+    expect((await head.from("audit_log").delete().eq("id", entry!.id)).error).not.toBeNull();
+    for (const fn of ["seal_audit", "sign_entry"]) expect((await dev(fn)).error, fn).not.toBeNull();
+  });
+
+  it("without a signature and every text accepted, nothing can be saved", async () => {
+    expect((await dev("dev_reset_signature", { p_email: OFFICER })).error).toBeNull();
+    const c = anon();
+    expect((await c.auth.signInWithPassword({ email: OFFICER, password })).error).toBeNull();
+    const save = async () =>
+      (await c.rpc("save_student", { p_student_no: null, p_data: { nameEn: `RLS Unsigned ${Date.now().toString(36)}`, nameAr: "طالب اختبار التوقيع", classCode: "1A", bus: false, status: "enrolled", guardians: [] } })).error?.message;
+    expect(await save()).toBe("signature_required");
+    expect((await c.rpc("signature_state")).data![0]).toMatchObject({ has_signature: false });
+    const texts = await codes(c);
+    const up = (image: string | null, method: string | null, list: string[]) => c.rpc("sign_up", { p_image: image, p_method: method, p_texts: list, p_language: "ar" });
+    expect((await up(null, null, texts)).error?.message).toBe("signature_missing");
+    expect((await up(png(OFFICER), "drawn", texts.slice(1))).error?.message).toBe("texts_required");
+    expect((await up(Buffer.from("<svg onload=alert(1)>".repeat(9)).toString("base64"), "drawn", texts)).error?.message).toBe("image_type");
+    expect((await up(Buffer.concat([Buffer.from(inventedSignature(OFFICER)), Buffer.alloc(204_800)]).toString("base64"), "photo", texts)).error?.message).toBe("image_size");
+    expect((await c.rpc("signature_state")).data![0]).toMatchObject({ has_signature: false });
+    expect((await up(png(OFFICER), "drawn", texts)).error).toBeNull();
+    expect((await c.rpc("signature_state")).data![0]).toMatchObject({ has_signature: true, due: [] });
+    expect(await save()).toBeUndefined();
+    expect((await c.rpc("my_signature")).data![0]).toMatchObject({ method: "drawn", earlier: 0 });
+    // Replaced: the earlier picture stays for earlier records.
+    expect((await up(png("Another"), "photo", [])).error).toBeNull();
+    expect((await c.rpc("my_signature")).data![0]).toMatchObject({ method: "photo", earlier: 1 });
+    const { data: mine } = await c.from("acknowledgements").select("staff_id, language");
+    expect(new Set(mine!.map((a) => a.staff_id)).size).toBe(1);
+    expect(mine!.every((a) => a.language === "ar")).toBe(true);
+  });
+
+  it("a person's change is signed, shown only to those who may read the record, and found by its check code", async () => {
+    const supervisor = await as(SUPERVISOR);
+    const { data: log } = await head.from("audit_log").select("id, entity, entity_id, signature_id, row_hash, actor_staff_id").eq("entity", "parent_contacts").not("signature_id", "is", null).order("id", { ascending: false }).limit(1).maybeSingle();
+    expect(log, "a signed contact from the tests above").not.toBeNull();
+    const ids = [log!.entity_id!];
+    const { data: seen } = await supervisor.rpc("record_signatures", { p_entity: "parent_contacts", p_ids: ids });
+    const row = seen!.at(-1)!;
+    expect(row).toMatchObject({ staff_id: log!.actor_staff_id, signature_id: log!.signature_id });
+    expect(seen![0].image).toBeTruthy();
+    for (const email of [TEACHER, HR, "nurse@nvs-dev.test"]) {
+      expect((await (await as(email)).rpc("record_signatures", { p_entity: "parent_contacts", p_ids: ids })).data ?? [], email).toEqual([]);
+    }
+    expect((await (await as(COUNSELLOR)).rpc("record_signatures", { p_entity: "parent_contacts", p_ids: ids })).data).not.toEqual([]);
+    // Records outside the list give nothing.
+    expect((await head.rpc("record_signatures", { p_entity: "staff", p_ids: [log!.actor_staff_id!] })).data).toEqual([]);
+    const hr = await as(HR);
+    expect((await hr.rpc("check_code", { p_code: row.code.toLowerCase() })).data).toMatchObject([{ entity: "parent_contacts", unchanged: true }]);
+    expect((await hr.rpc("check_code", { p_code: `${row.code.split("-")[0]}-00000000` })).data).toEqual([]);
+    expect((await supervisor.rpc("check_code", { p_code: row.code })).error?.message).toBe("not_authorised");
+    expect((await supervisor.rpc("check_seals", {})).error?.message).toBe("not_authorised");
+    expect((await supervisor.rpc("signature_overview")).error?.message).toBe("not_authorised");
+    expect((await hr.rpc("signature_overview")).data!.length).toBeGreaterThan(10);
+  });
+
+  it("what the app makes by itself carries no signature; reading is not signed", async () => {
+    const { data: views } = await head.from("audit_log").select("signature_id").in("action", ["view", "sign_in", "sign_out"]).limit(200);
+    expect(views!.every((v) => v.signature_id === null)).toBe(true);
+    const { data: issued } = await head.from("audit_log").select("signature_id").eq("entity", "duty_warnings").eq("action", "insert").order("id", { ascending: false }).limit(3);
+    expect(issued!.length).toBeGreaterThan(0);
+    expect(issued!.every((v) => v.signature_id === null)).toBe(true);
+  });
+
+  it("a later change to a sealed entry is refused, and shows if it is forced", async () => {
+    const { data, error } = await dev("dev_tamper_test");
+    expect(error).toBeNull();
+    expect(data).toEqual({ before: true, blocked: true, after: false });
+  });
+
+  it("only the person an escalation is about confirms its receipt, once", async () => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+    const { setup } = readYearSetup(buildXlsx(controlTestSheets(today)));
+    await dev("dev_clear_follow_up");
+    expect((await dev("dev_missed_week", { p_teacher: TEACHER, p_week: shiftWeek(weekStart(today, setup!.year.weekendDays), -2), p_lessons: 3, p_class: "1A", p_subject: "MATH" })).error).toBeNull();
+    const teacher = await as(TEACHER);
+    const id = (await teacher.rpc("warning_list", {})).data![0].id;
+    const confirm = async (c: Client) => (await c.rpc("acknowledge_warning", { p_id: id, p_language: "en" })).error?.message;
+    expect(await confirm(head)).toBe("not_authorised");
+    expect(await confirm(teacher)).toBeUndefined();
+    expect(await confirm(teacher)).toBeUndefined();
+    const mine = (await teacher.from("acknowledgements").select("id").eq("ref_id", id)).data!;
+    expect(mine).toHaveLength(1);
+    expect((await (await as("hod.math@nvs-dev.test")).from("acknowledgements").select("id").eq("ref_id", id)).data).toHaveLength(1);
+    expect((await (await as("teacher.two@nvs-dev.test")).from("acknowledgements").select("id").eq("ref_id", id)).data).toEqual([]);
+    expect((await teacher.rpc("record_signatures", { p_entity: "acknowledgements", p_ids: [mine[0].id] })).data).toHaveLength(1);
+    expect((await teacher.from("staff_notices").select("acknowledged_at").eq("ref", id).eq("kind", "warning").single()).data!.acknowledged_at).not.toBeNull();
+    await dev("dev_clear_follow_up");
   });
 });

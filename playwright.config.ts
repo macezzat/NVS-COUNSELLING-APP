@@ -21,6 +21,7 @@ const BASE = `http://localhost:${PORT}`;
 export default defineConfig({
   testDir: "./e2e",
   workers: 1,
+  globalSetup: "./e2e/global-setup.ts",
   timeout: 90_000,
   // The dev server compiles each page on its first visit, which can take several seconds.
   expect: { timeout: 20_000 },

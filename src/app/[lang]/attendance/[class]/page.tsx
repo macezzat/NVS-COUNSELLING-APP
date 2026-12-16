@@ -12,9 +12,12 @@ import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { bellTable, isTeachingDay } from "@/lib/control/engine";
 import { currentSetup, isoToday } from "@/lib/control/load";
+import { loadSigned } from "@/lib/signature/load";
+import { signedField } from "@/lib/signature/rules";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { saveRegister, uploadDocument } from "../actions";
+import { SignedLines, SignNote } from "@/components/signature/Signed";
 
 async function RegisterContent({ params, searchParams }: PageProps<"/[lang]/attendance/[class]">) {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
@@ -51,6 +54,7 @@ async function RegisterContent({ params, searchParams }: PageProps<"/[lang]/atte
   const day = await loadRegisterDay(supabase, current.yearId, [cls.code], date);
   const register = day.registers.get(cls.code);
   const done = register?.completedAt ?? null;
+  const completion = register && done ? signedField(await loadSigned(supabase, "attendance_registers", [register.id]), "completed_at") : undefined;
   const corrects = access.corrects(cls.buildingCode);
   const editable = corrects && schoolDay && phase !== "future" && phase !== "not_open" && day.students.length > 0;
   const excused = day.students.filter((x) => day.entries.get(x.id)?.status === "excused");
@@ -164,7 +168,14 @@ async function RegisterContent({ params, searchParams }: PageProps<"/[lang]/atte
                     </div>
                   </div>
                 )}
+                <SignNote className="mt-2" />
               </form>
+            )}
+
+            {completion && (
+              <div className="mt-4">
+                <SignedLines items={[{ signed: completion }]} />
+              </div>
             )}
 
             {excused.length > 0 && (
@@ -215,6 +226,7 @@ async function RegisterContent({ params, searchParams }: PageProps<"/[lang]/atte
                             <button type="submit" className={buttonLight}>
                               {s.docUpload}
                             </button>
+                            <SignNote className="w-full" />
                           </form>
                         )}
                       </li>

@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { dayName, diffTimetable, type TimetableDiff } from "@/lib/timetable/resolve";
 import type { Issue, TimetableLesson } from "@/lib/timetable/types";
 import { applyTimetable, uploadTimetable } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const th = "border border-nvs-blue bg-nvs-blue p-1.5 text-start font-medium text-white";
 const td = "border border-nvs-line p-1.5 align-top";
@@ -210,6 +211,7 @@ async function TimetableContent({ searchParams }: PageProps<"/[lang]/admin/timet
                   <button type="submit" className={button}>
                     {s.apply}
                   </button>
+                  <SignNote />
                 </form>
               )}
             </div>

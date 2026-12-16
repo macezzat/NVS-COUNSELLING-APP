@@ -12,6 +12,7 @@ import { currentSetup, isoToday } from "@/lib/control/load";
 import { findLesson, lessonKey, loadLessonRoster, loadLessons } from "@/lib/lessons/load";
 import { createClient } from "@/lib/supabase/server";
 import { saveGroup } from "../actions";
+import { SignNote } from "@/components/signature/Signed";
 
 /** The teacher of a group ticks its students once. */
 async function GroupContent({ searchParams }: PageProps<"/[lang]/lessons/group">) {
@@ -71,6 +72,7 @@ async function GroupContent({ searchParams }: PageProps<"/[lang]/lessons/group">
           <button type="submit" className={`${button} mt-4`}>
             {s.groupSave}
           </button>
+          <SignNote className="mt-2" />
         </form>
       </main>
     </AppShell>

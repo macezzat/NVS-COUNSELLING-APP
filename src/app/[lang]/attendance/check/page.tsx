@@ -16,6 +16,7 @@ import { currentSetup, isoToday } from "@/lib/control/load";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { reportAttendance } from "../actions";
+import { SignNote } from "@/components/signature/Signed";
 
 async function CheckContent({ searchParams }: PageProps<"/[lang]/attendance/check">) {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
@@ -83,6 +84,7 @@ async function CheckContent({ searchParams }: PageProps<"/[lang]/attendance/chec
                       {s.report}
                     </button>
                     <p className="mt-1 text-nvs-grey">{fill(s.reportNote, { time: clock(deadline + 15) })}</p>
+                    <SignNote className="mt-2" />
                   </form>
                 )}
               </div>

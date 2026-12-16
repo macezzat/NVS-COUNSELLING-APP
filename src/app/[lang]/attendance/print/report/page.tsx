@@ -15,6 +15,8 @@ import { addCounts, emptyCounts, summarise } from "@/lib/attendance/summary";
 import { requireUser } from "@/lib/auth/session";
 import { isTeachingDay } from "@/lib/control/engine";
 import { currentSetup, isoToday } from "@/lib/control/load";
+import { SignedFoot } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 
@@ -43,8 +45,9 @@ async function ReportContent({ searchParams }: PageProps<"/[lang]/attendance/pri
   const [day, progress, { data: report }] = await Promise.all([
     loadRegisterDay(supabase, current.yearId, current.setup.classes.map((c) => c.code), date),
     loadProgress(supabase, date),
-    supabase.from("attendance_reports").select("reported_at").eq("academic_year_id", current.yearId).eq("on_date", date).maybeSingle(),
+    supabase.from("attendance_reports").select("id, reported_at").eq("academic_year_id", current.yearId).eq("on_date", date).maybeSingle(),
   ]);
+  const signed = report ? await loadSigned(supabase, "attendance_reports", [report.id]) : [];
   const rows = summarise(current.setup, day, progress);
   const total = rows.reduce((sum, r) => addCounts(sum, r.counts), emptyCounts());
   const rate = rates(total);
@@ -125,7 +128,7 @@ async function ReportContent({ searchParams }: PageProps<"/[lang]/attendance/pri
             {both(`${E.lateRate}: ${percent(rate.late)}${target("RATE_LATE", E.targetMax)}`, `${A.lateRate}: ${percent(rate.late)}${target("RATE_LATE", A.targetMax)}`)}
           </div>
           <p className="mt-2 text-[8pt]">{both(E.figuresNote, A.figuresNote)}</p>
-          <p className="mt-6">{both(`${E.signature}: ____________________`, `${A.signature}: ____________________`)}</p>
+          <SignedFoot signed={[signed.at(-1)]} />
         </section>
       </main>
     </AppShell>

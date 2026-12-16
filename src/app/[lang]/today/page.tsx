@@ -13,6 +13,7 @@ import { LIVE_RULES } from "@/lib/control/definitions";
 import { currentSetup, isoToday, loadControlDay } from "@/lib/control/load";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { confirmTask } from "./actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -42,6 +43,7 @@ async function TodayContent({ searchParams }: PageProps<"/[lang]/today">) {
           <div>
             <h1 className="text-2xl font-medium">{c.todayTitle}</h1>
             <p className="mt-1 text-sm text-nvs-grey">{c.todayIntro}</p>
+            <SignNote className="mt-1" />
           </div>
           {code && (
             <Link href={`/${locale}/today/print?building=${code}&date=${date}`} className="rounded-full bg-nvs-blue px-5 py-2 text-white">

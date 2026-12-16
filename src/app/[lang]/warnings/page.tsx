@@ -11,6 +11,7 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
 import { warningState, weekEnd } from "@/lib/lessons/follow-up";
 import { dutyAccess, loadWarnings, missLimit } from "@/lib/lessons/follow-up-load";
+import { loadReceipts } from "@/lib/signature/load";
 import { createClient } from "@/lib/supabase/server";
 
 /** Warnings about lessons not recorded: a teacher's own, or those the person issues or oversees. */
@@ -28,7 +29,9 @@ async function WarningsContent({ searchParams }: PageProps<"/[lang]/warnings">) 
     const state = warningState(w);
     return (state === "waiting_reply" && w.mine) || (state === "waiting_issuer" && w.acts) || (state === "waiting_hr" && w.acts_hr);
   };
-  const rows = (await loadWarnings(await createClient())).sort((a, b) => Number(turn(b)) - Number(turn(a)));
+  const supabase = await createClient();
+  const rows = (await loadWarnings(supabase)).sort((a, b) => Number(turn(b)) - Number(turn(a)));
+  const receipts = await loadReceipts(supabase, rows.map((w) => w.id));
 
   return (
     <AppShell user={user}>
@@ -58,6 +61,7 @@ async function WarningsContent({ searchParams }: PageProps<"/[lang]/warnings">) 
                   </p>
                   <p className="mt-1 text-sm" data-testid="warning-state">
                     {stateText(d, w)}
+                    {!w.cancelled_at && !receipts.has(w.id) && <span className="text-nvs-red"> · {t.signature.receiptNone}</span>}
                   </p>
                 </LeafCard>
               </li>

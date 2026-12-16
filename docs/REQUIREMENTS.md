@@ -302,6 +302,8 @@ Discrepancy rules: minor or major (false reporting is a major breach). The super
 - Notifications are in-app (and on the phone screen of the app). Email is optional and only if the school's mail server is allowed later.
 - Monthly: scorecard, teacher survey, peer audit and records audit reminders; evidence export (no personal data) for NVS Digital Space.
 
+- Meetings (decided 16 Dec 2026): a meeting is proposed in the app; the staff involved get a notification to approve it, with their own calendar in the app shown (lessons, duties, other meetings); once confirmed it is placed in every participant's calendar automatically.
+
 ## 10A. Attendance module (built into the app; replaces Classera for attendance)
 Decided by the Principal, 11 Dec 2026: the app takes and keeps attendance itself, so it does not depend on any external software.
 - Who: the building supervisor (or cover staff) takes the morning register for every class in the building; class lists come from the app's student list.

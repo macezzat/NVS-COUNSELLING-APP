@@ -12,6 +12,7 @@ import { currentSetup, isoToday } from "@/lib/control/load";
 import { loadLessonsToCover, loadTeachers } from "@/lib/lessons/follow-up-load";
 import { createClient } from "@/lib/supabase/server";
 import { recordTeacherAbsence, removeTeacherAbsence } from "../../warnings/actions";
+import { SignNote } from "@/components/signature/Signed";
 
 /** The substitutions officer records teacher absences and sees which lessons still need a cover. */
 async function TeacherAbsencesContent({ searchParams }: PageProps<"/[lang]/admin/teacher-absences">) {
@@ -39,6 +40,7 @@ async function TeacherAbsencesContent({ searchParams }: PageProps<"/[lang]/admin
       <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <h1 className="text-2xl font-medium">{d.absenceTitle}</h1>
         <p className="mt-1 text-sm text-nvs-grey">{d.absenceIntro}</p>
+        <SignNote className="mt-1" />
         <Flash ok={params.saved ? d.absenceSaved : null} error={typeof params.error === "string" ? (errors[params.error] ?? errors.invalid) : null} />
         <LeafCard className="mt-5">
           <form action={recordTeacherAbsence} className="grid gap-3 sm:grid-cols-2" data-testid="teacher-absence-form">

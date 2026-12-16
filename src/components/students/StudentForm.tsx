@@ -1,5 +1,6 @@
 import { GUARDIAN_SLOTS } from "@/lib/students/layout";
 import { RELATIONS, type BusRoute, type StudentRow } from "@/lib/students/types";
+import { SignNote } from "@/components/signature/Signed";
 
 type Strings = {
   nameEn: string;
@@ -134,6 +135,7 @@ export function StudentForm({
       <button type="submit" className="rounded-full bg-nvs-blue px-5 py-2 text-white">
         {s.save}
       </button>
+      <SignNote />
     </form>
   );
 }

@@ -39,7 +39,7 @@ export interface Entry {
 export interface RegisterDay {
   students: RosterStudent[];
   /** By class code; a class without a row has not been started. */
-  registers: Map<string, { completedAt: string | null }>;
+  registers: Map<string, { id: string; completedAt: string | null }>;
   /** By student id. */
   entries: Map<string, Entry>;
 }
@@ -76,7 +76,7 @@ export async function loadRegisterDay(supabase: Client, yearId: string, classes:
   if (!classes.length) return { students, registers: new Map(), entries: new Map() };
   const { data: registers, error } = await supabase
     .from("attendance_registers")
-    .select("class_code, completed_at")
+    .select("id, class_code, completed_at")
     .eq("academic_year_id", yearId)
     .eq("on_date", date)
     .in("class_code", classes);
@@ -93,7 +93,7 @@ export async function loadRegisterDay(supabase: Client, yearId: string, classes:
   );
   return {
     students,
-    registers: new Map((registers ?? []).map((r) => [r.class_code, { completedAt: r.completed_at }])),
+    registers: new Map((registers ?? []).map((r) => [r.class_code, { id: r.id, completedAt: r.completed_at }])),
     entries: new Map(
       entries.map((e) => [
         e.student_id,

@@ -63,7 +63,50 @@ begin
   delete from public.teacher_absences where true;
 end $$;
 
+-- Takes the signature of an invented person away, for the test of the first sign-in: the pictures go to the closed
+-- account "signatures.old@nvs-dev.test", because signed entries still point to them.
+create or replace function public.dev_reset_signature(p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_old uuid;
+begin
+  perform app.dev_only();
+  insert into public.staff (email, name_en, active) values ('signatures.old@nvs-dev.test', 'Test Old Signatures', false) on conflict (email) do nothing;
+  select id into v_old from public.staff where email = 'signatures.old@nvs-dev.test';
+  alter table public.staff_signatures disable trigger staff_signatures_keep;
+  alter table public.acknowledgements disable trigger acknowledgements_keep;
+  update public.staff_signatures set staff_id = v_old where staff_id = (select id from public.staff where email = p_email and email like '%@nvs-dev.test');
+  delete from public.acknowledgements where staff_id = (select id from public.staff where email = p_email and email like '%@nvs-dev.test') and ref_id is null;
+  alter table public.staff_signatures enable trigger staff_signatures_keep;
+  alter table public.acknowledgements enable trigger acknowledgements_keep;
+end $$;
+
+-- Changes one sealed entry of the log, checks the seals, and takes everything back. Returns what the check said before and after.
+create or replace function public.dev_tamper_test() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_out jsonb;
+begin
+  perform app.dev_only();
+  begin
+    perform app.seal_audit();
+    v_out := jsonb_build_object('before', (select broken_at is null and checked > 0 from app.check_seals(3)));
+    begin
+      update public.audit_log set reason = 'changed' where id = (select last_id from public.audit_seals order by id desc limit 1);
+    exception when insufficient_privilege then
+      v_out := v_out || '{"blocked": true}';
+    end;
+    alter table public.audit_log disable trigger audit_log_keep;
+    update public.audit_log set reason = 'changed' where id = (select last_id from public.audit_seals order by id desc limit 1);
+    v_out := v_out || jsonb_build_object('after', (select broken_at is null from app.check_seals(3)));
+    raise exception 'undo' using errcode = 'P0099', detail = v_out::text;
+  exception when sqlstate 'P0099' then
+    get stacked diagnostics v_out = pg_exception_detail;
+  end;
+  return v_out;
+end $$;
+
 revoke all on function app.dev_only(), public.dev_missed_week(text, date, int, text, text), public.dev_lates(text, text, date, int),
-  public.dev_clear_follow_up() from public, anon;
+  public.dev_clear_follow_up(), public.dev_reset_signature(text), public.dev_tamper_test() from public, anon;
 grant execute on function public.dev_missed_week(text, date, int, text, text), public.dev_lates(text, text, date, int),
-  public.dev_clear_follow_up() to authenticated;
+  public.dev_clear_follow_up(), public.dev_reset_signature(text), public.dev_tamper_test() to authenticated;

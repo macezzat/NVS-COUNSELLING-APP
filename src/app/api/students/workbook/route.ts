@@ -17,6 +17,7 @@ export async function GET(request: NextRequest) {
   const lang = hasLocale(rawLang) ? rawLang : "en";
   const state = await getSignInState();
   if (state.kind !== "staff") return NextResponse.redirect(`${origin}/${lang}/sign-in`);
+  if (!state.user.signed) return NextResponse.redirect(`${request.nextUrl.origin}/${lang}/signature`);
   if (!can(state.user, "students.manage")) return new NextResponse("Not authorised", { status: 403 });
 
   const current = await currentSetup();

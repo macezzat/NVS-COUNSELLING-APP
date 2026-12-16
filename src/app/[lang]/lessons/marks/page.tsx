@@ -16,6 +16,7 @@ import { dutyAccess, loadDeductions, type DeductionRow } from "@/lib/lessons/fol
 import { targetNumber } from "@/lib/lessons/rules";
 import { createClient } from "@/lib/supabase/server";
 import { decideDeductions } from "../../warnings/actions";
+import { SignNote } from "@/components/signature/Signed";
 
 /** The person's own decision on a row; null when the row is not theirs to decide. */
 function mine(r: DeductionRow) {
@@ -29,7 +30,7 @@ function Item({ r, d, locale, tick }: { r: DeductionRow; d: DutyStrings; locale:
   const state = deductionState(r);
   const decision = (label: string, ok: boolean | null, name: string, at: string | null) => (
     <span className="block">
-      {label}: {ok === null ? d.notYet : `${ok ? d.yes : d.no}${ar ? "،" : ","} ${name}`} {at && <bdi>{stampDate(at)}</bdi>}
+      {label}: {ok === null ? d.notYet : `${ok ? d.yes : d.no}${ar ? "،" : ","} ${name}`} {at && <bdi className="whitespace-nowrap">{stampDate(at)}</bdi>}
     </span>
   );
   return (
@@ -84,6 +85,7 @@ function DecideForm({ rows, d, locale, testid }: { rows: DeductionRow[]; d: Duty
           {d.reject}
         </button>
       </div>
+      <SignNote className="mt-2" />
     </form>
   );
 }

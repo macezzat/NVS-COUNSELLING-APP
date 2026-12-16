@@ -16,6 +16,7 @@ import { formatPhone } from "@/lib/students/phone";
 import { createClient } from "@/lib/supabase/server";
 import { schoolMinutes } from "@/lib/time/school-date";
 import { logContact } from "../actions";
+import { SignNote } from "@/components/signature/Signed";
 
 const MAX = 30;
 const CASE = /^[0-9a-f-]{36}$/;
@@ -96,6 +97,7 @@ async function NewContactContent({ searchParams }: PageProps<"/[lang]/contacts/n
           <label className="flex flex-col gap-1 text-sm">{f.followupOn}<input type="date" name="followupOn" min={isoToday()} className={input} /></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="actionNeeded" className="size-5" />{f.actionNeeded}</label>
           <div className="sm:text-end"><button type="submit" className={button}>{f.save}</button></div>
+          <SignNote className="sm:col-span-2" />
         </form>
       </LeafCard>,
     );

@@ -61,8 +61,11 @@ test("three lessons not recorded in a week: warning, explanation and review", as
   await visible(page.getByRole("button", { name: "Send" })).click();
   await expect(byTestId(page, "flash")).toHaveText("Saved.");
   await expect(byTestId(page, "warning-state")).toHaveText("Waiting for the head of department");
+  // Receipt is confirmed on the page itself; that also closes the notice. Both actions are signed.
+  await visible(page.getByRole("button", { name: "Confirm receipt" })).click();
+  await expect(byTestId(page, "receipt")).toContainText("Received and read on");
+  await expect(byTestId(page, "signed-lines").getByTestId("signature")).toHaveCount(2);
   await page.goto("/en/alerts");
-  await notice.getByRole("button", { name: "Acknowledge" }).click();
   await expect(notice).toHaveCount(0);
 
   await switchTo(page, USERS.hod);
@@ -100,6 +103,10 @@ test("the meeting with the Principal, the referral to HR and the printed warning
   await visible(page.getByRole("link", { name: "Print (A4)" })).click();
   await expect(byTestId(page, "print-warning")).toContainText("Referral to Human Resources");
   await expect(byTestId(page, "print-warning")).toContainText("اجتماع مع المدير");
+  // Only the Principal has acted: one signature, and blank lines for the staff member and for HR.
+  await expect(byTestId(page, "print-warning").getByRole("row").last()).toContainText("Human Resources");
+  await expect(byTestId(page, "print-warning").getByRole("row").last().getByTestId("signature")).toHaveCount(0);
+  await expect(byTestId(page, "print-warning").getByTestId("signature")).toHaveCount(1);
 
   await page.goto("/en/warnings");
   await byTestId(page, "warning").filter({ hasText: "Level 2" }).getByRole("link").click();

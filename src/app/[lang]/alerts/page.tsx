@@ -17,6 +17,7 @@ import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { acknowledgeAlert } from "../today/actions";
 import { acknowledgeNotice } from "../warnings/actions";
+import { SignNote } from "@/components/signature/Signed";
 
 /** My open alerts today, then notices about lessons until they are acknowledged. Opening the page records a view of each (Control Engine rule 3). */
 async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
@@ -46,6 +47,7 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
       <main className="mx-auto max-w-3xl p-4 sm:p-6">
         <h1 className="text-2xl font-medium">{c.alertsTitle}</h1>
         <p className="mt-1 text-sm text-nvs-grey">{c.alertsIntro}</p>
+        <SignNote className="mt-1" />
         {params.error && (
           <p role="alert" data-testid="form-error" className="mt-3 rounded-lg border border-nvs-red p-3">
             {c.errors.invalid}
@@ -146,13 +148,14 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
                           </Link>
                         </p>
                       </div>
-                      <form action={acknowledgeNotice}>
+                      {/* An escalation about oneself is closed by confirming receipt on its own page. */}
+                      {n.kind !== "warning" && <form action={acknowledgeNotice}>
                         <input type="hidden" name="lang" value={locale} />
                         <input type="hidden" name="id" value={n.id} />
                         <button type="submit" className="rounded-full bg-nvs-blue px-4 py-1.5 text-sm text-white">
                           {c.acknowledge}
                         </button>
-                      </form>
+                      </form>}
                     </div>
                   </LeafCard>
                 </li>

@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { PageLoading } from "@/components/PageLoading";
 import { PrintButton } from "@/components/print/PrintButton";
 import { PrintHeader } from "@/components/print/PrintHeader";
@@ -8,6 +8,8 @@ import ar from "@/i18n/dictionaries/ar.json";
 import en from "@/i18n/dictionaries/en.json";
 import { ALONE } from "@/lib/attendance/rules";
 import { requireUser } from "@/lib/auth/session";
+import { SignedPicture, SignedText } from "@/components/signature/Signed";
+import { loadSigned } from "@/lib/signature/load";
 import { createClient } from "@/lib/supabase/server";
 
 /** Late slip: the top third of an A4 page, with a cut line. The access rules decide who can read it. */
@@ -20,7 +22,7 @@ async function SlipContent({ searchParams }: PageProps<"/[lang]/late/print">) {
     typeof id === "string"
       ? await supabase
           .from("late_arrivals")
-          .select("on_date, arrived_at, reason_code, reason_text, brought_by, parent_informed, academic_year_id, student_id, recorded_by, students(student_no, name_en, name_ar)")
+          .select("id, on_date, arrived_at, reason_code, reason_text, brought_by, parent_informed, academic_year_id, student_id, recorded_by, students(student_no, name_en, name_ar)")
           .eq("id", id)
           .is("cancelled_at", null)
           .maybeSingle()
@@ -42,12 +44,13 @@ async function SlipContent({ searchParams }: PageProps<"/[lang]/late/print">) {
     .eq("academic_year_id", slip.academic_year_id)
     .eq("student_id", slip.student_id)
     .maybeSingle();
+  const signed = (await loadSigned(supabase, "late_arrivals", [slip.id]))[0];
   const E = en.late;
   const A = ar.late;
   const reasonE = (E.reasons as Record<string, string>)[slip.reason_code];
   const reasonA = (A.reasons as Record<string, string>)[slip.reason_code];
   const alone = slip.brought_by === ALONE;
-  const rows: [string, string, string][] = [
+  const rows: [string, string, ReactNode][] = [
     [en.attendance.student, ar.attendance.student, `${slip.students.name_en} / ${slip.students.name_ar} (${slip.students.student_no})`],
     [en.attendance.class, ar.attendance.class, enrolment?.class_code ?? ""],
     [en.attendance.date, ar.attendance.date, slip.on_date],
@@ -55,7 +58,7 @@ async function SlipContent({ searchParams }: PageProps<"/[lang]/late/print">) {
     [E.reason, A.reason, `${reasonE} / ${reasonA}${slip.reason_text ? `: ${slip.reason_text}` : ""}`],
     [E.broughtBy, A.broughtBy, alone ? `${E.cameAlone} / ${A.cameAlone}` : slip.brought_by],
     [E.parentInformed, A.parentInformed, slip.parent_informed ? `${E.yes} / ${A.yes}` : `${E.no} / ${A.no}`],
-    [E.recordedBy, A.recordedBy, slip.recorded_by === user.id ? `${user.nameEn} / ${user.nameAr}` : "____________________"],
+    [E.recordedBy, A.recordedBy, signed ? <div key="signed" className="text-[7.5pt]"><SignedPicture s={signed} /><SignedText s={signed} /></div> : "____________________"],
   ];
 
   return (

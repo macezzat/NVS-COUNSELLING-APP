@@ -13,6 +13,26 @@ export type Database = {
         Update: { admin_return?: string | null; created_at?: string; first_day?: string; id?: string; is_current?: boolean; last_day?: string; name?: string; school_days?: number | null; staff_last?: string | null; staff_return?: string; t1_end?: string | null; t1_start?: string | null; t2_end?: string | null; t2_start?: string | null; updated_at?: string; weekend_days?: number[] };
         Relationships: [];
       };
+      acknowledgement_texts: {
+        Row: { code: string; version: number; position: number; required: boolean; title_en: string; title_ar: string; body_en: string; body_ar: string; approved_on: string | null };
+        Insert: { code: string; version: number; position: number; required: boolean; title_en: string; title_ar: string; body_en: string; body_ar: string; approved_on?: string | null };
+        Update: { code?: string; version?: number; position?: number; required?: boolean; title_en?: string; title_ar?: string; body_en?: string; body_ar?: string; approved_on?: string | null };
+        Relationships: [];
+      };
+      acknowledgements: {
+        Row: { id: string; staff_id: string; code: string; version: number; academic_year_id: string | null; ref_entity: string | null; ref_id: string | null; language: string; accepted_at: string };
+        Insert: { id?: string; staff_id: string; code: string; version: number; academic_year_id?: string | null; ref_entity?: string | null; ref_id?: string | null; language: string; accepted_at?: string };
+        Update: { id?: string; staff_id?: string; code?: string; version?: number; academic_year_id?: string | null; ref_entity?: string | null; ref_id?: string | null; language?: string; accepted_at?: string };
+        Relationships: [
+          { foreignKeyName: "acknowledgements_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      audit_seals: {
+        Row: { id: number; sealed_at: string; first_id: number; last_id: number; entries: number; hash: string; previous_hash: string };
+        Insert: { id?: number; sealed_at?: string; first_id: number; last_id: number; entries: number; hash: string; previous_hash: string };
+        Update: { id?: number; sealed_at?: string; first_id?: number; last_id?: number; entries?: number; hash?: string; previous_hash?: string };
+        Relationships: [];
+      };
       alert_receipts: {
         Row: { acknowledged_at: string | null; alert_key: string; id: string; staff_id: string; viewed_at: string };
         Insert: { acknowledged_at?: string | null; alert_key: string; id?: string; staff_id: string; viewed_at?: string };
@@ -22,9 +42,9 @@ export type Database = {
         ];
       };
       audit_log: {
-        Row: { action: string; actor_staff_id: string | null; after: Json | null; at: string; before: Json | null; entity: string; entity_id: string | null; id: number; reason: string | null };
-        Insert: { action: string; actor_staff_id?: string | null; after?: Json | null; at?: string; before?: Json | null; entity: string; entity_id?: string | null; id?: never; reason?: string | null };
-        Update: { action?: string; actor_staff_id?: string | null; after?: Json | null; at?: string; before?: Json | null; entity?: string; entity_id?: string | null; id?: never; reason?: string | null };
+        Row: { signature_id: string | null; row_hash: string; action: string; actor_staff_id: string | null; after: Json | null; at: string; before: Json | null; entity: string; entity_id: string | null; id: number; reason: string | null };
+        Insert: { signature_id?: string | null; row_hash?: string; action: string; actor_staff_id?: string | null; after?: Json | null; at?: string; before?: Json | null; entity: string; entity_id?: string | null; id?: never; reason?: string | null };
+        Update: { signature_id?: string | null; row_hash?: string; action?: string; actor_staff_id?: string | null; after?: Json | null; at?: string; before?: Json | null; entity?: string; entity_id?: string | null; id?: never; reason?: string | null };
         Relationships: [
           { foreignKeyName: "audit_log_actor_staff_id_fkey"; columns: ["actor_staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
@@ -516,6 +536,17 @@ export type Database = {
       add_case_action: { Args: { p_case: string; p_kind: string; p_note: string | null }; Returns: string };
       close_case: { Args: { p_case: string; p_outcome: string }; Returns: undefined };
       call_progress: { Args: { p_date: string }; Returns: { building_code: string; absent: number; called: number; last_at: string | null }[] };
+      signature_state: { Args: never; Returns: { has_signature: boolean; added_at: string | null; due: string[] }[] };
+      sign_up: { Args: { p_image: string | null; p_method: string | null; p_texts: string[]; p_language: string }; Returns: undefined };
+      my_signature: { Args: never; Returns: { image: string; method: string; added_at: string; earlier: number }[] };
+      acknowledge_warning: { Args: { p_id: string; p_language: string }; Returns: undefined };
+      record_signatures: {
+        Args: { p_entity: string; p_ids: string[] };
+        Returns: { entity_id: string; staff_id: string; name_en: string; name_ar: string; posts_en: string | null; posts_ar: string | null; signed_at: string; fields: string[]; code: string; signature_id: string; image: string | null }[];
+      };
+      check_seals: { Args: { p_last?: number | null }; Returns: { checked: number; entries: number; sealed_at: string | null; code: string | null; broken_at: string | null }[] };
+      check_code: { Args: { p_code: string }; Returns: { name_en: string; name_ar: string; signed_at: string; entity: string; entity_id: string; unchanged: boolean }[] };
+      signature_overview: { Args: never; Returns: { staff_id: string; name_en: string; name_ar: string; posts_en: string | null; posts_ar: string | null; added_at: string | null; due: string[] }[] };
       report_attendance: { Args: Record<PropertyKey, never>; Returns: string };
       bus_absentees: {
         Args: Record<PropertyKey, never>;
