@@ -64,6 +64,12 @@ export type Action =
   | "lessons.read"
   /** Record what was found out about a student missing from a lesson. */
   | "lessons.check"
+  /** Read one's own departments: lessons not recorded, warnings, and lateness marks to approve. */
+  | "department.read"
+  /** Read every warning about lessons not recorded, and cancel one with a reason. */
+  | "warnings.read"
+  /** HR: read warnings of levels 3 and 4 and record the final action. */
+  | "warnings.hr"
   /** Import the class timetable. */
   | "timetable.manage"
   /** Read the confidential Student Follow-up Register (never exported). */
@@ -105,7 +111,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "students.read", "guardians.read",
     "attendance.read", "absencedocs.read",
     "contacts.read", "followup.read",
-    "lessons.read",
+    "lessons.read", "warnings.read",
   ],
   HEAD_SCO: [
     "building.read",
@@ -121,7 +127,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
     "students.read", "guardians.read",
     "attendance.read", "attendance.check", "absencedocs.read",
     "contacts.read", "contacts.write", "followup.read", "followup.write",
-    "lessons.read", "lessons.check", "timetable.manage",
+    "lessons.read", "lessons.check", "timetable.manage", "warnings.read",
   ],
   CLASSERA_ADMIN: ["staff.manage", "setup.import", "students.manage", "students.read", "guardians.read", "timetable.manage"],
   BUILDING_SUPERVISOR: [
@@ -165,7 +171,7 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   CALL_SAMPLER: [],
   BUS_COLLECTOR: ["bus.confirm", "students.read"],
   SAFETY_CHECKER: [],
-  HR_HEAD: [],
+  HR_HEAD: ["warnings.hr"],
   UNIT_OWNER_045: [],
   EXEC_SEC: [],
   SUBSTITUTIONS: ["cover.manage"],
@@ -173,9 +179,9 @@ export const ROLE_ACTIONS: Record<RoleCode, readonly Action[]> = {
   TIMETABLER: ["timetable.manage"],
   DUTY_COORD: [],
   TEACHER: ["lessons.take"],
-  // Their department's lists, warnings and mark deductions come with step 8B.
-  HOD: [],
-  VICE_PRINCIPAL: [],
+  // Which departments: the sheet Departments of the year setup (app.heads_department, app.leads_department).
+  HOD: ["department.read"],
+  VICE_PRINCIPAL: ["department.read"],
   RECEPTION: ["students.read", "guardians.read"],
   // Only the documents of excused absences (the students they concern), decided 15 Dec 2026.
   NURSE: ["absencedocs.read"],

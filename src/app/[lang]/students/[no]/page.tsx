@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { StudentHistory } from "@/components/attendance/StudentHistory";
+import { StudentSubjects } from "@/components/duty/StudentSubjects";
 import { StudentFollowUp } from "@/components/followup/StudentFollowUp";
 import { PageLoading } from "@/components/PageLoading";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
@@ -141,6 +142,9 @@ async function StudentContent({ params, searchParams }: PageProps<"/[lang]/stude
                 studentNo={student.no}
                 opensDocs={can(user, "absencedocs.read", { buildingCode: student.buildingCode })}
               />
+            )}
+            {can(user, "lessons.read", { buildingCode: student.buildingCode }) && (
+              <StudentSubjects building={student.buildingCode} studentNo={student.no} targets={current.setup.targets} />
             )}
             {can(user, "followup.read", { buildingCode: student.buildingCode }) && (
               <StudentFollowUp

@@ -99,6 +99,35 @@ export type Database = {
           { foreignKeyName: "duty_assignments_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
+      mark_deductions: {
+        Row: { academic_year_id: string; head_at: string | null; head_by: string | null; head_ok: boolean | null; id: string; marks: number; number: number; proposed_at: string; reject_reason: string | null; senior_at: string | null; senior_by: string | null; senior_ok: boolean | null; student_id: string; subject_code: string; term: number; withdrawn_at: string | null };
+        Insert: { academic_year_id: string; head_at?: string | null; head_by?: string | null; head_ok?: boolean | null; id?: string; marks: number; number: number; proposed_at?: string; reject_reason?: string | null; senior_at?: string | null; senior_by?: string | null; senior_ok?: boolean | null; student_id: string; subject_code: string; term: number; withdrawn_at?: string | null };
+        Update: { academic_year_id?: string; head_at?: string | null; head_by?: string | null; head_ok?: boolean | null; id?: string; marks?: number; number?: number; proposed_at?: string; reject_reason?: string | null; senior_at?: string | null; senior_by?: string | null; senior_ok?: boolean | null; student_id?: string; subject_code?: string; term?: number; withdrawn_at?: string | null };
+        Relationships: [
+          { foreignKeyName: "mark_deductions_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+          { foreignKeyName: "mark_deductions_head_by_fkey"; columns: ["head_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "mark_deductions_senior_by_fkey"; columns: ["senior_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "mark_deductions_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
+        ];
+      };
+      missed_lesson_staff: {
+        Row: { excused: boolean; missed_id: string; staff_id: string; warning_id: string | null };
+        Insert: { excused?: boolean; missed_id: string; staff_id: string; warning_id?: string | null };
+        Update: { excused?: boolean; missed_id?: string; staff_id?: string; warning_id?: string | null };
+        Relationships: [
+          { foreignKeyName: "missed_lesson_staff_missed_id_fkey"; columns: ["missed_id"]; isOneToOne: false; referencedRelation: "missed_lessons"; referencedColumns: ["id"] },
+          { foreignKeyName: "missed_lesson_staff_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "missed_lesson_staff_warning_id_fkey"; columns: ["warning_id"]; isOneToOne: false; referencedRelation: "duty_warnings"; referencedColumns: ["id"] },
+        ];
+      };
+      missed_lessons: {
+        Row: { academic_year_id: string; building_code: string; class_code: string; created_at: string; department_code: string; grade: number; group_code: string; id: string; kind: string; on_date: string; period: number; subject_code: string };
+        Insert: { academic_year_id: string; building_code: string; class_code: string; created_at?: string; department_code: string; grade: number; group_code?: string; id?: string; kind: string; on_date: string; period: number; subject_code: string };
+        Update: { academic_year_id?: string; building_code?: string; class_code?: string; created_at?: string; department_code?: string; grade?: number; group_code?: string; id?: string; kind?: string; on_date?: string; period?: number; subject_code?: string };
+        Relationships: [
+          { foreignKeyName: "missed_lessons_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
       parent_contacts: {
         Row: { id: string; academic_year_id: string; student_id: string; on_date: string; at_time: string; direction: string; guardian_id: string | null; person: string; channel: string; reason: string; outcome: string; given_reason: string | null; summary: string | null; action_needed: boolean; action_taken: string | null; counsellor_informed: string; followup_on: string | null; followup_result: string | null; status: string; by_counsellor: boolean; recorded_at: string; recorded_by: string | null; updated_at: string | null; updated_by: string | null; cancelled_at: string | null; cancelled_by: string | null; cancel_reason: string | null };
         Insert: { id?: string; academic_year_id: string; student_id: string; on_date: string; at_time: string; direction: string; guardian_id?: string | null; person: string; channel: string; reason: string; outcome: string; given_reason?: string | null; summary?: string | null; action_needed?: boolean; action_taken?: string | null; counsellor_informed?: string; followup_on?: string | null; followup_result?: string | null; status?: string; by_counsellor: boolean; recorded_at?: string; recorded_by?: string | null; updated_at?: string | null; updated_by?: string | null; cancelled_at?: string | null; cancelled_by?: string | null; cancel_reason?: string | null };
@@ -118,6 +147,19 @@ export type Database = {
           { foreignKeyName: "followup_cases_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
           { foreignKeyName: "followup_cases_student_id_fkey"; columns: ["student_id"]; isOneToOne: false; referencedRelation: "students"; referencedColumns: ["id"] },
           { foreignKeyName: "followup_cases_closed_by_fkey"; columns: ["closed_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      duty_warnings: {
+        Row: { academic_year_id: string; cancel_reason: string | null; cancelled_at: string | null; cancelled_by: string | null; department_code: string; grade: number | null; hr_at: string | null; hr_by: string | null; hr_text: string | null; id: string; issued_at: string; issuer_id: string | null; issuer_role: string; lessons: number; level: number; outcome: string | null; outcome_at: string | null; outcome_by: string | null; outcome_text: string | null; reply: string | null; reply_at: string | null; staff_id: string; week_start: string };
+        Insert: { academic_year_id: string; cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by?: string | null; department_code: string; grade?: number | null; hr_at?: string | null; hr_by?: string | null; hr_text?: string | null; id?: string; issued_at?: string; issuer_id?: string | null; issuer_role: string; lessons: number; level: number; outcome?: string | null; outcome_at?: string | null; outcome_by?: string | null; outcome_text?: string | null; reply?: string | null; reply_at?: string | null; staff_id: string; week_start: string };
+        Update: { academic_year_id?: string; cancel_reason?: string | null; cancelled_at?: string | null; cancelled_by?: string | null; department_code?: string; grade?: number | null; hr_at?: string | null; hr_by?: string | null; hr_text?: string | null; id?: string; issued_at?: string; issuer_id?: string | null; issuer_role?: string; lessons?: number; level?: number; outcome?: string | null; outcome_at?: string | null; outcome_by?: string | null; outcome_text?: string | null; reply?: string | null; reply_at?: string | null; staff_id?: string; week_start?: string };
+        Relationships: [
+          { foreignKeyName: "duty_warnings_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+          { foreignKeyName: "duty_warnings_cancelled_by_fkey"; columns: ["cancelled_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "duty_warnings_hr_by_fkey"; columns: ["hr_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "duty_warnings_issuer_id_fkey"; columns: ["issuer_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "duty_warnings_outcome_by_fkey"; columns: ["outcome_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "duty_warnings_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
       followup_actions: {
@@ -226,6 +268,14 @@ export type Database = {
           { foreignKeyName: "staff_absences_cover_staff_id_fkey"; columns: ["cover_staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
+      staff_notices: {
+        Row: { acknowledged_at: string | null; created_at: string; data: NonNullable<Json>; id: string; kind: string; ref: string; seen_at: string | null; staff_id: string };
+        Insert: { acknowledged_at?: string | null; created_at?: string; data?: NonNullable<Json>; id?: string; kind: string; ref: string; seen_at?: string | null; staff_id: string };
+        Update: { acknowledged_at?: string | null; created_at?: string; data?: NonNullable<Json>; id?: string; kind?: string; ref?: string; seen_at?: string | null; staff_id?: string };
+        Relationships: [
+          { foreignKeyName: "staff_notices_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
       student_enrolments: {
         Row: { academic_year_id: string; bus: boolean; class_code: string; id: string; left_on: string | null; route_code: string | null; status: string; student_id: string; updated_at: string };
         Insert: { academic_year_id: string; bus?: boolean; class_code: string; id?: string; left_on?: string | null; route_code?: string | null; status?: string; student_id: string; updated_at?: string };
@@ -317,6 +367,14 @@ export type Database = {
           { foreignKeyName: "lesson_covers_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
+      lesson_days_closed: {
+        Row: { academic_year_id: string; closed_at: string; on_date: string; week_closed_at: string | null };
+        Insert: { academic_year_id: string; closed_at?: string; on_date: string; week_closed_at?: string | null };
+        Update: { academic_year_id?: string; closed_at?: string; on_date?: string; week_closed_at?: string | null };
+        Relationships: [
+          { foreignKeyName: "lesson_days_closed_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+        ];
+      };
       lesson_entries: {
         Row: { id: string; minutes_late: number | null; reason: string | null; register_id: string; status: string; student_id: string; updated_at: string; updated_by: string | null };
         Insert: { id?: string; minutes_late?: number | null; reason?: string | null; register_id: string; status: string; student_id: string; updated_at?: string; updated_by?: string | null };
@@ -354,6 +412,16 @@ export type Database = {
         Update: { academic_year_id?: string; code?: string; department_code?: string; name_ar?: string; name_en?: string; timetable_names?: string[] };
         Relationships: [
           { foreignKeyName: "subjects_academic_year_id_department_code_fkey"; columns: ["academic_year_id", "department_code"]; isOneToOne: false; referencedRelation: "departments"; referencedColumns: ["academic_year_id", "code"] },
+        ];
+      };
+      teacher_absences: {
+        Row: { academic_year_id: string; id: string; on_date: string; reason: string; recorded_at: string; recorded_by: string | null; staff_id: string };
+        Insert: { academic_year_id: string; id?: string; on_date: string; reason: string; recorded_at?: string; recorded_by?: string | null; staff_id: string };
+        Update: { academic_year_id?: string; id?: string; on_date?: string; reason?: string; recorded_at?: string; recorded_by?: string | null; staff_id?: string };
+        Relationships: [
+          { foreignKeyName: "teacher_absences_academic_year_id_fkey"; columns: ["academic_year_id"]; isOneToOne: false; referencedRelation: "academic_years"; referencedColumns: ["id"] },
+          { foreignKeyName: "teacher_absences_recorded_by_fkey"; columns: ["recorded_by"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "teacher_absences_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
       teachers: {
@@ -481,6 +549,67 @@ export type Database = {
         Args: { p_complete: boolean; p_morning: string | null; p_arrived: string | null; p_lesson: string; p_start: string; p_left: boolean };
         Returns: string | null;
       };
+      record_teacher_absence: { Args: { p_staff: string; p_from: string; p_to: string; p_reason: string }; Returns: number };
+      remove_teacher_absence: { Args: { p_id: string }; Returns: undefined };
+      teacher_list: { Args: Record<string, never>; Returns: { staff_id: string; name_en: string; name_ar: string; departments: string[] }[] };
+      lessons_to_cover: {
+        Args: { p_date: string };
+        Returns: {
+          class_code: string; building_code: string; period: number; group_code: string; subject_en: string; subject_ar: string; room: string | null;
+          teachers_en: string[]; teachers_ar: string[]; covers_en: string[]; covers_ar: string[]; recorded: boolean;
+        }[];
+      };
+      missed_list: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          id: string; on_date: string; class_code: string; grade: number; building_code: string; period: number; group_code: string;
+          subject_en: string; subject_ar: string; department_code: string; kind: string; filled_at: string | null; late_reason: string | null;
+          staff_ids: string[]; staff_en: string[]; staff_ar: string[]; excused: boolean[]; mine: boolean;
+        }[];
+      };
+      warning_list: {
+        Args: { p_id?: string };
+        Returns: {
+          id: string; staff_id: string; staff_en: string; staff_ar: string; mine: boolean; department_code: string; department_en: string; department_ar: string;
+          level: number; week_start: string; lessons: number; issued_at: string; issuer_role: string; issuer_en: string | null; issuer_ar: string | null;
+          acts: boolean; acts_hr: boolean; cancels: boolean; reply: string | null; reply_at: string | null;
+          outcome: string | null; outcome_text: string | null; outcome_at: string | null; outcome_en: string | null; outcome_ar: string | null;
+          hr_text: string | null; hr_at: string | null;
+          cancelled_at: string | null; cancel_reason: string | null; cancelled_en: string | null; cancelled_ar: string | null; earlier: number; now_excused: number;
+        }[];
+      };
+      warning_lessons: {
+        Args: { p_id: string };
+        Returns: {
+          on_date: string; class_code: string; period: number; group_code: string; subject_en: string; subject_ar: string;
+          filled_at: string | null; late_reason: string | null; excused: boolean;
+        }[];
+      };
+      reply_warning: { Args: { p_id: string; p_text: string }; Returns: undefined };
+      record_warning_outcome: { Args: { p_id: string; p_outcome: string; p_text: string }; Returns: undefined };
+      record_hr_action: { Args: { p_id: string; p_text: string }; Returns: undefined };
+      cancel_warning: { Args: { p_id: string; p_reason: string }; Returns: undefined };
+      see_notices: { Args: Record<string, never>; Returns: undefined };
+      acknowledge_notice: { Args: { p_id: string }; Returns: undefined };
+      subject_attendance: {
+        Args: { p_building: string; p_class?: string; p_student?: string };
+        Returns: {
+          student_no: string; name_en: string; name_ar: string; class_code: string; subject_code: string; subject_en: string; subject_ar: string;
+          weekly: number; unexcused: number; excused: number; late: number; late_unexcused_1: number; late_unexcused_2: number;
+        }[];
+      };
+      deduction_list: {
+        Args: Record<string, never>;
+        Returns: {
+          id: string; student_no: string; name_en: string; name_ar: string; class_code: string; subject_en: string; subject_ar: string;
+          department_code: string; term: number; number: number; marks: number; late_on: string | null; minutes: number | null; proposed_at: string;
+          head_ok: boolean | null; head_en: string | null; head_ar: string | null; head_at: string | null;
+          senior_ok: boolean | null; senior_en: string | null; senior_ar: string | null; senior_at: string | null;
+          reject_reason: string | null; as_head: boolean; as_senior: boolean;
+        }[];
+      };
+      decide_deductions: { Args: { p_ids: string[]; p_approve: boolean; p_reason?: string }; Returns: number };
+      subject_absence: { Args: { p_morning: string | null; p_lesson: string | null; p_result: string | null; p_left: boolean }; Returns: string | null };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

@@ -16,6 +16,10 @@ export const USERS = {
   checker: "Test Attendance Checker",
   collector: "Test Bus Collector",
   nurse: "Test Nurse",
+  teacherTwo: "Test Teacher Two",
+  hod: "Test Head of Mathematics",
+  vicePrincipal: "Test Vice Principal",
+  hrHead: "Test Head of HR",
 } as const;
 
 /**

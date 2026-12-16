@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { PageLoading } from "@/components/PageLoading";
+import { stamp, stampDate } from "@/components/attendance/text";
 import { clock, fill, slotLabel, splitTitle } from "@/components/control/text";
 import { caseTitle } from "@/components/followup/CaseLine";
+import { noticePath, noticeText } from "@/components/duty/text";
 import { checkPath, checkTitle } from "@/components/lessons/text";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
@@ -10,20 +12,21 @@ import { attendanceAccess, openClasses } from "@/lib/attendance/load";
 import { requireUser } from "@/lib/auth/session";
 import { currentSetup, myAlerts } from "@/lib/control/load";
 import { openCalls } from "@/lib/followup/load";
+import { openNotices } from "@/lib/lessons/follow-up-load";
 import { can } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { acknowledgeAlert } from "../today/actions";
+import { acknowledgeNotice } from "../warnings/actions";
 
-const stamp = (iso: string) => new Intl.DateTimeFormat("en-GB", { timeStyle: "short", timeZone: "Asia/Bahrain" }).format(new Date(iso));
-
-/** My open alerts today. Opening the page records a view of each (Control Engine rule 3). */
+/** My open alerts today, then notices about lessons until they are acknowledged. Opening the page records a view of each (Control Engine rule 3). */
 async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
   const [t, locale] = await Promise.all([getDictionary(), getLocale()]);
   const user = await requireUser(locale);
   const params = await searchParams;
   const c = t.control;
   const ar = locale === "ar";
-  const alerts = await myAlerts(user);
+  const [alerts, notices] = await Promise.all([myAlerts(user), openNotices(user)]);
+  if (notices.some((n) => !n.seen_at)) await (await createClient()).rpc("see_notices", {});
   const unseen = alerts.filter((a) => !a.viewedAt).map((a) => a.key);
   if (unseen.length) {
     const supabase = await createClient();
@@ -48,12 +51,15 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
             {c.errors.invalid}
           </p>
         )}
+        {notices.length > 0 && sorted.length > 0 && <h2 className="mt-6 text-lg font-medium">{t.duty.alertsToday}</h2>}
         {!sorted.length ? (
-          <LeafCard className="mt-6">
-            <p data-testid="no-alerts">{c.noAlerts}</p>
-          </LeafCard>
+          !notices.length && (
+            <LeafCard className="mt-6">
+              <p data-testid="no-alerts">{c.noAlerts}</p>
+            </LeafCard>
+          )
         ) : (
-          <ul className="mt-5 space-y-3" data-testid="alerts">
+          <ul className="mt-3 space-y-3" data-testid="alerts">
             {sorted.map((a) => {
               const name = a.item.check ? t.lessons.checkTitle : a.item.case ? t.nav.followup : splitTitle(ar ? a.item.titleAr : a.item.titleEn)[0];
               const slot = setup ? slotLabel(a.item, setup, ar) : "";
@@ -122,6 +128,37 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
               );
             })}
           </ul>
+        )}
+        {notices.length > 0 && (
+          <section className="mt-8">
+            <h2 className="text-lg font-medium">{t.duty.noticesTitle}</h2>
+            <ul className="mt-3 space-y-3" data-testid="notices">
+              {notices.map((n) => (
+                <li key={n.id} data-testid={`notice-${n.kind}`}>
+                  <LeafCard accent={n.kind === "warning"}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p>{noticeText(t.duty, n, ar)}</p>
+                        <p className="mt-1 text-sm text-nvs-grey">
+                          <bdi>{stampDate(n.created_at)}</bdi> ·{" "}
+                          <Link className="underline" href={noticePath(locale, n)}>
+                            {t.duty.openList}
+                          </Link>
+                        </p>
+                      </div>
+                      <form action={acknowledgeNotice}>
+                        <input type="hidden" name="lang" value={locale} />
+                        <input type="hidden" name="id" value={n.id} />
+                        <button type="submit" className="rounded-full bg-nvs-blue px-4 py-1.5 text-sm text-white">
+                          {c.acknowledge}
+                        </button>
+                      </form>
+                    </div>
+                  </LeafCard>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </main>
     </AppShell>

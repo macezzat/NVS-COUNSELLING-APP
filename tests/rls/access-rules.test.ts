@@ -8,6 +8,7 @@ import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isTeachingDay } from "@/lib/control/engine";
 import { casesDue, limitsFrom } from "@/lib/followup/rules";
+import { shiftWeek, subjectAbsence, weekStart } from "@/lib/lessons/follow-up";
 import { checkKind } from "@/lib/lessons/rules";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
 import { datesBetween } from "@/lib/setup/school-days";
@@ -856,6 +857,214 @@ describe("timetable and lesson attendance", () => {
     for (const [i, c] of cases.entries()) {
       expect(results[i].error).toBeNull();
       expect(results[i].data, JSON.stringify(c)).toBe(checkKind({ complete: c.complete, status: c.status, arrivedAt: c.arrivedAt }, c.mark, 460, c.left));
+    }
+  });
+});
+
+// Needs supabase/dev/test-helpers.sql on the development project: past weeks cannot be made through the app.
+describe("lessons not recorded, warnings, subject absence and lateness marks", () => {
+  const TEACHER = "teacher@nvs-dev.test";
+  const TWO = "teacher.two@nvs-dev.test";
+  const HOD = "hod.math@nvs-dev.test";
+  const VP = "vice.principal@nvs-dev.test";
+  const PRINCIPAL = "principal@nvs-dev.test";
+  const HR = "hr.head@nvs-dev.test";
+  const OFFICER = "substitutions@nvs-dev.test";
+  const TABLES = ["teacher_absences", "lesson_days_closed", "missed_lessons", "missed_lesson_staff", "duty_warnings", "staff_notices", "mark_deductions"] as const;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+  const { setup } = readYearSetup(buildXlsx(controlTestSheets(today)));
+  const week = (n: number) => shiftWeek(weekStart(today, setup!.year.weekendDays), -n);
+  const dev = (c: Client, fn: string, args: object = {}) => c.rpc(fn as never, args as never) as unknown as Promise<{ error: { message: string } | null }>;
+  const missed = async (teacher: string, weeksAgo: number, n: number, cls = "1A", subject = "MATH") =>
+    expect((await dev(head, "dev_missed_week", { p_teacher: teacher, p_week: week(weeksAgo), p_lessons: n, p_class: cls, p_subject: subject })).error).toBeNull();
+  const warnings = async (email: string) => (await (await as(email)).rpc("warning_list", {})).data ?? [];
+  const reply = async (email: string, id: string) => (await (await as(email)).rpc("reply_warning", { p_id: id, p_text: "Invented reply" })).error?.message;
+  const outcome = async (email: string, id: string, o: string) =>
+    (await (await as(email)).rpc("record_warning_outcome", { p_id: id, p_outcome: o, p_text: "Invented text" })).error?.message;
+  const notices = async (email: string) => ((await (await as(email)).from("staff_notices").select("kind")).data ?? []).map((n) => n.kind).sort();
+
+  beforeAll(async () => {
+    const { data: batch } = await head
+      .from("import_batches")
+      .insert({ file_name: "rls-follow-up.xlsx", file_sha256: "0".repeat(64), year_name: setup!.year.name, has_errors: false, issues: [], setup: JSON.parse(JSON.stringify(setup)) })
+      .select("id")
+      .single();
+    expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error).toBeNull();
+    expect((await dev(head, "dev_clear_follow_up")).error).toBeNull();
+  });
+  afterAll(async () => {
+    await dev(head, "dev_clear_follow_up");
+  });
+
+  it("signed-out visitors read nothing; nobody writes a table directly or runs the job", async () => {
+    for (const table of TABLES) {
+      const { data, error } = await anon().from(table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+      expect((await head.from(table).insert({} as never)).error?.code, table).toBe("42501");
+    }
+    expect((await anon().rpc("warning_list", {})).error).not.toBeNull();
+    expect((await dev(anon(), "dev_clear_follow_up")).error).not.toBeNull();
+    expect((await dev(head, "close_lessons")).error).not.toBeNull();
+  });
+
+  it("two lessons in a week give no warning, three give level 1 to the head of department with a copy to the vice principal", async () => {
+    await missed(TEACHER, 9, 2);
+    expect(await warnings(TEACHER)).toEqual([]);
+    await missed(TEACHER, 8, 3);
+    const [w] = await warnings(TEACHER);
+    expect(w).toMatchObject({ level: 1, lessons: 3, issuer_role: "HOD", week_start: week(8), mine: true, acts: false, cancels: false });
+    expect(await notices(TEACHER)).toEqual(["warning"]);
+    expect(await notices(HOD)).toEqual(expect.arrayContaining(["warning_issued", "week_department"]));
+    expect(await notices(VP)).toContain("warning_copy");
+    expect(await notices(HEAD)).toContain("week_school");
+    for (const email of [HOD, VP, PRINCIPAL, HEAD]) expect((await warnings(email)).map((x) => x.id), email).toEqual([w.id]);
+    for (const email of [TWO, SUPERVISOR, HR, OFFICER, "reception@nvs-dev.test"]) {
+      expect(await warnings(email), email).toEqual([]);
+      const c = await as(email);
+      expect((await c.from("duty_warnings").select("id")).data ?? [], email).toEqual([]);
+      expect((await c.rpc("warning_lessons", { p_id: w.id })).error?.message, email).toBe("not_authorised");
+    }
+    expect((await (await as(HOD)).rpc("warning_lessons", { p_id: w.id })).data).toHaveLength(3);
+    // The reply comes first, only from the teacher; only the issuing post decides.
+    expect(await outcome(HOD, w.id, "reviewed")).toBe("reply_missing");
+    expect(await reply(HOD, w.id)).toBe("not_authorised");
+    expect(await reply(TEACHER, w.id)).toBeUndefined();
+    expect(await outcome(VP, w.id, "reviewed")).toBe("not_authorised");
+    expect(await outcome(TEACHER, w.id, "reviewed")).toBe("not_authorised");
+    expect(await outcome(HOD, w.id, "hr_referral")).toBe("outcome_invalid");
+    expect(await outcome(HOD, w.id, "reviewed")).toBeUndefined();
+    expect(await reply(TEACHER, w.id)).toBe("warning_closed");
+  });
+
+  it("levels 2 to 4: vice principal, Principal, then HR, who sees only levels 3 and 4", async () => {
+    await missed(TEACHER, 7, 3);
+    const [two] = await warnings(TEACHER);
+    expect(two).toMatchObject({ level: 2, issuer_role: "VICE_PRINCIPAL", earlier: 1 });
+    expect(await reply(TEACHER, two.id)).toBeUndefined();
+    expect(await outcome(HOD, two.id, "follow_up")).toBe("not_authorised");
+    expect(await outcome(VP, two.id, "follow_up")).toBeUndefined();
+
+    await missed(TEACHER, 6, 4);
+    const [three] = await warnings(TEACHER);
+    expect(three).toMatchObject({ level: 3, lessons: 4, issuer_role: "PRINCIPAL" });
+    expect((await warnings(HR)).map((w) => w.level)).toEqual([3]);
+    const hr = await as(HR);
+    expect((await hr.rpc("record_hr_action", { p_id: three.id, p_text: "Invented" })).error?.message).toBe("not_authorised"); // not referred yet
+    expect(await outcome(HEAD, three.id, "hr_referral")).toBe("not_authorised");
+    expect(await outcome(PRINCIPAL, three.id, "hr_referral")).toBeUndefined();
+    expect(await notices(HR)).toEqual(["warning_hr"]);
+    expect((await hr.rpc("record_hr_action", { p_id: three.id, p_text: "Invented" })).error).toBeNull();
+
+    await missed(TEACHER, 5, 3);
+    const [four] = await warnings(TEACHER);
+    expect(four).toMatchObject({ level: 4, issuer_role: "HR_HEAD" });
+    expect(await outcome(PRINCIPAL, four.id, "written_warning")).toBe("not_authorised");
+    expect((await warnings(HR)).map((w) => w.level)).toEqual([4, 3]);
+  });
+
+  it("a cancelled warning needs a reason, stays visible and does not count", async () => {
+    const cancel = async (email: string, id: string, reason: string) => (await (await as(email)).rpc("cancel_warning", { p_id: id, p_reason: reason })).error?.message;
+    const [four] = await warnings(TEACHER);
+    for (const email of [TEACHER, VP, HOD, SUPERVISOR]) expect(await cancel(email, four.id, "Invented"), email).toBe("not_authorised");
+    expect(await cancel(HEAD, four.id, " ")).toBe("reason_required");
+    expect(await cancel(HEAD, four.id, "Invented: the system was down")).toBeUndefined();
+    expect(await cancel(PRINCIPAL, four.id, "Invented")).toBe("warning_cancelled");
+    expect((await (await as(HR)).rpc("record_hr_action", { p_id: four.id, p_text: "Invented" })).error?.message).toBe("warning_cancelled");
+    await missed(TEACHER, 4, 3);
+    const rows = await warnings(TEACHER);
+    expect(rows.map((w) => [w.level, w.cancelled_at !== null])).toEqual([[4, false], [4, true], [3, false], [2, false], [1, false]]);
+  });
+
+  it("a head of department, and a department without a head, go to the vice principal", async () => {
+    await missed(HOD, 8, 3, "5A");
+    expect((await warnings(HOD)).filter((w) => w.mine)).toMatchObject([{ level: 1, issuer_role: "VICE_PRINCIPAL" }]);
+    const own = (await warnings(HOD)).find((w) => w.mine)!;
+    expect([own.acts, own.cancels]).toEqual([false, false]);
+    await missed(TWO, 3, 3, "1A", "BIO");
+    expect(await warnings(TWO)).toMatchObject([{ level: 1, issuer_role: "VICE_PRINCIPAL" }]);
+    expect((await warnings(HOD)).some((w) => w.department_code === "SCI")).toBe(false);
+  });
+
+  it("the list of lessons: own, department or building only", async () => {
+    const list = async (email: string) => (await (await as(email)).rpc("missed_list", { p_from: week(9), p_to: today })).data ?? [];
+    expect((await list(TWO)).every((r) => r.mine)).toBe(true);
+    expect(await list(TWO)).toHaveLength(3);
+    expect(new Set((await list(HOD)).map((r) => r.department_code))).toEqual(new Set(["MATH"]));
+    expect(new Set((await list(SUPERVISOR)).map((r) => r.building_code))).toEqual(new Set(["B7"]));
+    expect(new Set((await list(VP)).map((r) => r.department_code))).toEqual(new Set(["MATH", "SCI"]));
+    expect(await list("reception@nvs-dev.test")).toEqual([]);
+    expect(await list(HR)).toEqual([]);
+  });
+
+  it("teacher absences: recorded by the substitutions officer, and the day's lessons are excused", async () => {
+    const officer = await as(OFFICER);
+    const day = datesBetween(week(3), today).find((d) => isTeachingDay(d, setup!))!;
+    const teacher = (await officer.rpc("teacher_list")).data!.find((t) => t.name_en === "Test Teacher Two")!.staff_id;
+    const args = { p_staff: teacher, p_from: day, p_to: day, p_reason: "Invented: sick" };
+    for (const email of [TEACHER, SUPERVISOR, HOD]) expect((await (await as(email)).rpc("record_teacher_absence", args)).error?.message, email).toBe("not_authorised");
+    expect((await officer.rpc("record_teacher_absence", { ...args, p_reason: "" })).error?.message).toBe("reason_required");
+    expect((await officer.rpc("record_teacher_absence", { ...args, p_to: week(5) })).error?.message).toBe("dates_invalid");
+    expect((await officer.rpc("record_teacher_absence", args)).data).toBe(1);
+    expect((await officer.rpc("record_teacher_absence", args)).error?.message).toBe("no_days");
+    expect((await warnings(TWO))[0].now_excused).toBe(1);
+    const { data: own } = await (await as(TWO)).from("teacher_absences").select("id");
+    expect(own).toHaveLength(1);
+    expect((await (await as(TEACHER)).from("teacher_absences").select("id")).data ?? []).toEqual([]);
+    expect((await officer.rpc("remove_teacher_absence", { p_id: own![0].id })).error).toBeNull();
+    expect((await warnings(TWO))[0].now_excused).toBe(0);
+  });
+
+  it("notices are private to one person", async () => {
+    const two = await as(TWO);
+    const { data } = await two.from("staff_notices").select("id, staff_id");
+    expect(new Set(data!.map((n) => n.staff_id)).size).toBe(1);
+    expect((await head.rpc("acknowledge_notice", { p_id: data![0].id })).error?.message).toBe("not_found");
+    expect((await two.rpc("see_notices")).error).toBeNull();
+    expect((await two.rpc("acknowledge_notice", { p_id: data![0].id })).error).toBeNull();
+    const { data: after } = await two.from("staff_notices").select("seen_at, acknowledged_at").eq("id", data![0].id).single();
+    expect([after!.seen_at, after!.acknowledged_at]).not.toContain(null);
+  });
+
+  it("lateness marks count only after the head of department and the vice principal both approve", async () => {
+    const run = Date.now().toString(36).toUpperCase();
+    const { data: no } = await (await as("registration@nvs-dev.test")).rpc("save_student", {
+      p_student_no: null,
+      p_data: { nameEn: `RLS Marks ${run}`, nameAr: "طالب اختبار الدرجات", classCode: "1A", bus: false, status: "enrolled", guardians: [] },
+    });
+    expect((await dev(head, "dev_lates", { p_student_no: no, p_subject: "MATH", p_until: shiftWeek(today, -1), p_count: 5 })).error).toBeNull();
+    const rows = async (email: string) => ((await (await as(email)).rpc("deduction_list")).data ?? []).filter((r) => r.student_no === no);
+    const decide = async (email: string, ids: string[], approve: boolean, reason: string | null = null) =>
+      (await (await as(email)).rpc("decide_deductions", { p_ids: ids, p_approve: approve, p_reason: reason as never })).error?.message;
+    const list = await rows(HOD);
+    expect(list.map((r) => [r.number, Number(r.marks), r.as_head, r.as_senior])).toEqual([[3, 0.25, true, false], [4, 0.25, true, false], [5, 0.25, true, false]]);
+    for (const email of [TEACHER, SUPERVISOR, HR]) expect((await (await as(email)).rpc("deduction_list")).error?.message, email).toBe("not_authorised");
+    const [a, b] = list.map((r) => r.id);
+    for (const email of [PRINCIPAL, HEAD, TEACHER]) expect(await decide(email, [a], true), email).toBe("not_authorised");
+    expect(await decide(HOD, [a, b], true)).toBeUndefined();
+    expect((await rows(HEAD))[0]).toMatchObject({ head_ok: true, senior_ok: null });
+    expect(await decide(VP, [b], false)).toBe("reason_required");
+    expect(await decide(VP, [a], true)).toBeUndefined();
+    expect(await decide(VP, [b], false, "Invented: the bus was late")).toBeUndefined();
+    expect(await decide(HOD, [a], false, "Invented")).toBe("already_decided");
+    expect((await rows(PRINCIPAL)).map((r) => [r.head_ok, r.senior_ok])).toEqual([[true, true], [true, false], [null, null]]);
+
+    const counts = await (await as(SUPERVISOR)).rpc("subject_attendance", { p_building: "B7", p_student: no! });
+    expect(counts.data).toMatchObject([{ subject_code: "MATH", late: 5, unexcused: 0, excused: 0 }]);
+    expect((await (await as(SUPERVISOR)).rpc("subject_attendance", { p_building: "B6" })).error?.message).toBe("not_authorised");
+    expect((await (await as(TEACHER)).rpc("subject_attendance", { p_building: "B7" })).error?.message).toBe("not_authorised");
+  });
+
+  it("the database counts an absence per subject as the unit-tested rule does", async () => {
+    const cases = [null, "present", "absent", "excused", "late", "left_early"].flatMap((morning) =>
+      [null, "present", "absent", "late"].flatMap((lesson) =>
+        [null, "in_class", "clinic", "counsellor", "activity", "left", "truant", "not_found"].flatMap((result) => [true, false].map((left) => ({ morning, lesson, result, left })))));
+    for (let i = 0; i < cases.length; i += 48) {
+      const part = cases.slice(i, i + 48);
+      const results = await Promise.all(part.map((c) => head.rpc("subject_absence", { p_morning: c.morning, p_lesson: c.lesson, p_result: c.result, p_left: c.left } as never)));
+      for (const [k, c] of part.entries()) {
+        expect(results[k].error).toBeNull();
+        expect(results[k].data ?? null, JSON.stringify(c)).toBe(subjectAbsence(c));
+      }
     }
   });
 });

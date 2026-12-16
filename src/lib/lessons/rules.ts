@@ -90,9 +90,10 @@ export const CHECK_RESULTS: Record<CheckKind, readonly string[]> = {
 
 /** Limits from the year setup (sheet Targets and Rules); null when the year has no such target. */
 export function lessonLimits(targets: Pick<Target, "code" | "valueNumber">[]) {
-  const n = (code: string) => targets.find((t) => t.code === code)?.valueNumber ?? null;
-  return { record: n("LESSON_ATT_MIN"), check: n("LESSON_CHECK_MIN") };
+  return { record: targetNumber(targets, "LESSON_ATT_MIN"), check: targetNumber(targets, "LESSON_CHECK_MIN") };
 }
+
+export const targetNumber = (targets: Pick<Target, "code" | "valueNumber">[], code: string) => targets.find((t) => t.code === code)?.valueNumber ?? null;
 
 export interface LessonMark {
   student: string;

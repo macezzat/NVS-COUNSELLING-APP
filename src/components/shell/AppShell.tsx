@@ -8,6 +8,7 @@ import { buildingsFor, can } from "@/lib/auth/permissions";
 import type { CurrentUser } from "@/lib/auth/session";
 import { attendanceAccess, onGateDuty } from "@/lib/attendance/load";
 import { myAlerts } from "@/lib/control/load";
+import { dutyAccess, openNotices } from "@/lib/lessons/follow-up-load";
 import { LanguageSwitch } from "../LanguageSwitch";
 import { MobileMenu } from "./MobileMenu";
 import { NavLinks, type NavItem } from "./NavLinks";
@@ -22,7 +23,9 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   const name = locale === "ar" && user.nameAr ? user.nameAr : user.nameEn;
   const buildings = [...new Set(user.roles.map((r) => r.buildingCode).filter(Boolean))].join(", ");
 
-  const open = (await myAlerts(user)).filter((a) => !a.acknowledgedAt).length;
+  const [alerts, notices] = await Promise.all([myAlerts(user), openNotices(user)]);
+  const open = alerts.filter((a) => !a.acknowledgedAt).length + notices.length;
+  const duty = dutyAccess(user);
   const items: NavItem[] = [{ href: `/${locale}`, label: t.nav.home }];
   if (user.roles.some((r) => r.buildingCode !== null) || can(user, "control.overview")) items.push({ href: `/${locale}/today`, label: t.nav.today });
   items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open });
@@ -30,6 +33,10 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   if (attendance.any) items.push({ href: `/${locale}/attendance`, label: t.nav.attendance });
   if (can(user, "lessons.take")) items.push({ href: `/${locale}/lessons`, label: t.nav.lessons });
   if (buildingsFor(user, "lessons.read").length > 0) items.push({ href: `/${locale}/lessons/building`, label: t.nav.lessonAttendance });
+  if (duty.subjects) items.push({ href: `/${locale}/lessons/subjects`, label: t.nav.subjectAttendance });
+  if (duty.missed) items.push({ href: `/${locale}/lessons/missed`, label: t.nav.missedLessons });
+  if (duty.marks) items.push({ href: `/${locale}/lessons/marks`, label: t.nav.latenessMarks });
+  if (duty.warnings) items.push({ href: `/${locale}/warnings`, label: t.nav.warnings });
   if (buildingsFor(user, "attendance.take").length > 0 || (await onGateDuty(user))) items.push({ href: `/${locale}/late`, label: t.nav.late });
   if (buildingsFor(user, "contacts.read").length > 0) {
     items.push({ href: `/${locale}/calls`, label: t.nav.calls }, { href: `/${locale}/contacts`, label: t.nav.contacts }, { href: `/${locale}/followup`, label: t.nav.followup });
@@ -38,7 +45,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   if (can(user, "bus.confirm")) items.push({ href: `/${locale}/attendance/bus`, label: t.nav.busRosters });
   if (buildingsFor(user, "absencedocs.read").length > 0) items.push({ href: `/${locale}/attendance/documents`, label: t.nav.absenceDocs });
   if (can(user, "control.overview")) items.push({ href: `/${locale}/control`, label: t.nav.control });
-  if (can(user, "cover.manage")) items.push({ href: `/${locale}/admin/cover`, label: t.nav.cover });
+  if (can(user, "cover.manage")) items.push({ href: `/${locale}/admin/cover`, label: t.nav.cover }, { href: `/${locale}/admin/teacher-absences`, label: t.nav.teacherAbsences });
   if (can(user, "students.read") || buildingsFor(user, "students.read").length > 0) items.push({ href: `/${locale}/students`, label: t.nav.students });
   items.push({ href: `/${locale}/year`, label: t.nav.year });
   if (can(user, "staff.manage")) items.push({ href: `/${locale}/admin/staff`, label: t.nav.staff });
