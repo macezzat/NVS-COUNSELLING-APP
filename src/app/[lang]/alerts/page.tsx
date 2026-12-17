@@ -4,7 +4,7 @@ import { PageLoading } from "@/components/PageLoading";
 import { stamp, stampDate } from "@/components/attendance/text";
 import { clock, fill, slotLabel, splitTitle } from "@/components/control/text";
 import { caseTitle } from "@/components/followup/CaseLine";
-import { noticePath, noticeText } from "@/components/duty/text";
+import { needsAnswer, noticePath, noticeText } from "@/components/duty/text";
 import { checkPath, checkTitle } from "@/components/lessons/text";
 import { AppShell, LeafCard } from "@/components/shell/AppShell";
 import { getDictionary, getLocale } from "@/i18n/dictionaries";
@@ -137,7 +137,7 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
             <ul className="mt-3 space-y-3" data-testid="notices">
               {notices.map((n) => (
                 <li key={n.id} data-testid={`notice-${n.kind}`}>
-                  <LeafCard accent={n.kind === "warning"}>
+                  <LeafCard accent={needsAnswer(n)}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <p>{noticeText(t.duty, n, ar)}</p>
@@ -148,8 +148,8 @@ async function AlertsContent({ searchParams }: PageProps<"/[lang]/alerts">) {
                           </Link>
                         </p>
                       </div>
-                      {/* An escalation about oneself is closed by confirming receipt on its own page. */}
-                      {n.kind !== "warning" && <form action={acknowledgeNotice}>
+                      {/* An escalation about oneself or a meeting request is closed by answering on its own page. */}
+                      {!needsAnswer(n) && <form action={acknowledgeNotice}>
                         <input type="hidden" name="lang" value={locale} />
                         <input type="hidden" name="id" value={n.id} />
                         <button type="submit" className="rounded-full bg-nvs-blue px-4 py-1.5 text-sm text-white">

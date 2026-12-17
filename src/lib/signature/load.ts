@@ -7,7 +7,7 @@ type Client = Awaited<ReturnType<typeof createClient>>;
 /** Kinds of record that can show who signed them (app.record_visible decides who may see it). */
 export type SignedEntity =
   | "attendance_registers" | "attendance_reports" | "bus_checks" | "late_arrivals" | "parent_contacts" | "followup_cases" | "followup_actions"
-  | "lesson_registers" | "mark_deductions" | "duty_warnings" | "acknowledgements";
+  | "lesson_registers" | "mark_deductions" | "duty_warnings" | "acknowledgements" | "meetings" | "meeting_people";
 
 export interface Signed extends SignedEntry {
   name_en: string;

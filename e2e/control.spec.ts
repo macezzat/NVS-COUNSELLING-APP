@@ -30,10 +30,15 @@ test("Head of Office sees every building, the day's timeline and acknowledges an
 
   await page.goto("/en/alerts");
   await expect(visible(page.getByRole("heading", { name: "Alerts", level: 1 }))).toBeVisible();
-  const ack = visible(page.getByRole("button", { name: "Acknowledge" }));
+  const ack = byTestId(page, "alerts").getByRole("button", { name: "Acknowledge" });
   if (await ack.count()) {
+    const key = await byTestId(page, "alerts").locator("form input[name=key]").first().inputValue();
     await ack.first().click();
-    await expect(byTestId(page, "acknowledged").first()).toContainText("Acknowledged at");
+    await expect(byTestId(page, "alerts").locator(`form input[name=key][value="${key}"]`)).toHaveCount(0);
+    await expect(visible(page.getByRole("heading", { name: "Alerts", level: 1 }))).toBeVisible();
+    await expect(byTestId(page, "form-error")).toHaveCount(0);
+    // An alert of today stays in the list with its time; one kept from an earlier day leaves it.
+    if (key.startsWith(today)) await expect(byTestId(page, "acknowledged").first()).toContainText("Acknowledged at");
   } else {
     // Before 6:50 am there is nothing for the Head of Office yet; otherwise all are acknowledged.
     expect((await byTestId(page, "acknowledged").count()) + (await byTestId(page, "no-alerts").count())).toBeGreaterThan(0);

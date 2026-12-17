@@ -28,7 +28,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   const duty = dutyAccess(user);
   const items: NavItem[] = [{ href: `/${locale}`, label: t.nav.home }];
   if (user.roles.some((r) => r.buildingCode !== null) || can(user, "control.overview")) items.push({ href: `/${locale}/today`, label: t.nav.today });
-  items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open });
+  items.push({ href: `/${locale}/alerts`, label: t.nav.alerts, count: open }, { href: `/${locale}/calendar`, label: t.nav.calendar });
   const attendance = attendanceAccess(user);
   if (attendance.any) items.push({ href: `/${locale}/attendance`, label: t.nav.attendance });
   if (can(user, "lessons.take")) items.push({ href: `/${locale}/lessons`, label: t.nav.lessons });

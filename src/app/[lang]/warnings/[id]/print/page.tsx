@@ -3,6 +3,7 @@ import { stamp, stampDate } from "@/components/attendance/text";
 import { fill } from "@/components/control/text";
 import { NoAccess } from "@/components/duty/NoAccess";
 import { issuerName, levelTitle, stateText } from "@/components/duty/text";
+import { span, statusText } from "@/components/meetings/text";
 import { PageLoading } from "@/components/PageLoading";
 import { Both, noBreak, Pair } from "@/components/print/Both";
 import { PrintButton } from "@/components/print/PrintButton";
@@ -15,6 +16,7 @@ import { requireUser } from "@/lib/auth/session";
 import { currentSetup } from "@/lib/control/load";
 import { weekEnd } from "@/lib/lessons/follow-up";
 import { loadWarning, loadWarningLessons, recordMinutes } from "@/lib/lessons/follow-up-load";
+import { meetingOfWarning } from "@/lib/meetings/load";
 import { SignedPicture, SignedText } from "@/components/signature/Signed";
 import { loadReceipts, loadSigned, type Signed } from "@/lib/signature/load";
 import { signedField } from "@/lib/signature/rules";
@@ -32,7 +34,7 @@ async function PrintWarningContent({ params }: PageProps<"/[lang]/warnings/[id]/
   const supabase = await createClient();
   const [current, w] = await Promise.all([currentSetup(), UUID.test(id) ? loadWarning(supabase, id) : undefined]);
   if (!current || !w) return <NoAccess user={user} text={t.duty.warningNotFound} />;
-  const [lessons, entries, receipts] = await Promise.all([loadWarningLessons(supabase, id), loadSigned(supabase, "duty_warnings", [id]), loadReceipts(supabase, [id])]);
+  const [lessons, entries, receipts, meeting] = await Promise.all([loadWarningLessons(supabase, id), loadSigned(supabase, "duty_warnings", [id]), loadReceipts(supabase, [id]), meetingOfWarning(supabase, id)]);
   const receipt = receipts.get(id);
   // Signatures come only from what each person did: the reply or the receipt, the decision, the HR action. The rest stays blank.
   const signedBy: Record<string, Signed | undefined> = {
@@ -156,6 +158,14 @@ async function PrintWarningContent({ params }: PageProps<"/[lang]/warnings/[id]/
           {written(w.reply, w.reply_at && <p className="mt-1 text-gray-600">{stampDate(w.reply_at)}</p>)}
 
           {part("outcome")}
+          {meeting && (
+            <div className="border border-b-0 border-gray-400 px-2 py-1" data-testid="print-warning-meeting">
+              <Pair
+                en={`${enText.meetings.meetingHead}: ${noBreak(stampDate(meeting.starts_at))}, ${span(meeting.starts_at, meeting.ends_at)}, ${meeting.place}. ${statusText(enText.meetings, meeting)}`}
+                ar={`${arText.meetings.meetingHead}: ${statusText(arText.meetings, meeting)}`}
+              />
+            </div>
+          )}
           {written(
             [w.outcome_text, w.hr_text].filter(Boolean).join("\n") || null,
             <p className="mt-1 text-gray-600">

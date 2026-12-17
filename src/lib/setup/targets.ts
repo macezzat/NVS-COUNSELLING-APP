@@ -20,6 +20,8 @@ export const TARGET_KINDS = {
   SUBJ_EXC_HIGH: "numberList",
   LESSON_LATE: "number",
   LESSON_LATE_MARK: "number",
+  MEET_REPLY_DAYS: "number",
+  MEET_REPLY_MIN: "number",
   COUNSELLOR_MIN: "number",
   REPORT_ONTIME: "number",
   VERIFY_MATCH: "number",

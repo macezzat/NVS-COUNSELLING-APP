@@ -10,6 +10,7 @@ import { isTeachingDay } from "@/lib/control/engine";
 import { casesDue, limitsFrom } from "@/lib/followup/rules";
 import { shiftWeek, subjectAbsence, weekStart } from "@/lib/lessons/follow-up";
 import { checkKind } from "@/lib/lessons/rules";
+import { nextDate, replyDue, schoolDay } from "@/lib/meetings/rules";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
 import { datesBetween } from "@/lib/setup/school-days";
 import { buildXlsx, controlTestSheets, inventedSheets } from "@/lib/setup/test-workbook";
@@ -1179,5 +1180,235 @@ describe("signatures, acknowledgements and the sealed log", () => {
     expect((await teacher.rpc("record_signatures", { p_entity: "acknowledgements", p_ids: [mine[0].id] })).data).toHaveLength(1);
     expect((await teacher.from("staff_notices").select("acknowledged_at").eq("ref", id).eq("kind", "warning").single()).data!.acknowledged_at).not.toBeNull();
     await dev("dev_clear_follow_up");
+  });
+});
+
+describe("meetings and calendars (step 8D)", () => {
+  const TEACHER = "teacher@nvs-dev.test";
+  const TWO = "teacher.two@nvs-dev.test";
+  const NURSE = "nurse@nvs-dev.test";
+  const PRINCIPAL = "principal@nvs-dev.test";
+  const HR = "hr.head@nvs-dev.test";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+  const { setup } = readYearSetup(buildXlsx(controlTestSheets(today)));
+  const day = nextDate(today, 8);
+  const ids = new Map<string, string>();
+  const dev = (fn: string, args: object = {}) => head.rpc(fn as never, args as never) as unknown as Promise<{ data: unknown; error: { message: string } | null }>;
+  const id = (email: string) => ids.get(email)!;
+  const propose = async (email: string, time: string, required: string[], optional: string[] = [], warning?: string) =>
+    (await as(email)).rpc("propose_meeting", {
+      p_subject: "Invented subject", p_notes: "Invented note", p_place: "Room 1", p_date: day, p_start: time, p_minutes: 30,
+      p_required: required.map(id), p_optional: optional.map(id), ...(warning ? { p_warning: warning } : {}),
+    });
+  const answer = async (email: string, meeting: string, a: string, reason = "", times: string[] = []) =>
+    (await (await as(email)).rpc("answer_meeting", { p_id: meeting, p_answer: a, p_reason: reason, p_times: times })).error?.message;
+  const read = async (email: string, meeting: string) => (await (await as(email)).rpc("meeting_list", { p_id: meeting })).data?.[0];
+  const notices = async (email: string) =>
+    ((await (await as(email)).from("staff_notices").select("kind, acknowledged_at").like("kind", "meeting%")).data ?? []).filter((n) => !n.acknowledged_at).map((n) => n.kind).sort();
+  const level3 = async () => {
+    for (const n of [4, 3, 2])
+      expect((await dev("dev_missed_week", { p_teacher: TEACHER, p_week: shiftWeek(weekStart(today, setup!.year.weekendDays), -n), p_lessons: 3, p_class: "1A", p_subject: "MATH" })).error).toBeNull();
+    return ((await (await as(PRINCIPAL)).rpc("warning_list", {})).data ?? []).find((w) => w.level === 3)!.id;
+  };
+
+  beforeAll(async () => {
+    const { data: batch } = await head
+      .from("import_batches")
+      .insert({ file_name: "rls-meetings.xlsx", file_sha256: "1".repeat(64), year_name: setup!.year.name, has_errors: false, issues: [], setup: JSON.parse(JSON.stringify(setup)) })
+      .select("id")
+      .single();
+    expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error).toBeNull();
+    for (const s of (await head.from("staff").select("id, email")).data!) ids.set(s.email, s.id);
+    await dev("dev_clear_follow_up");
+    expect((await dev("dev_clear_meetings")).error).toBeNull();
+  }, 60_000);
+  afterAll(async () => {
+    await dev("dev_clear_meetings");
+    await dev("dev_clear_follow_up");
+  });
+
+  it("signed-out visitors read nothing; nobody writes a table or runs the job directly", async () => {
+    for (const table of ["meetings", "meeting_people", "meeting_suggestions", "meeting_earlier_answers", "busy_times"] as const) {
+      const { data, error } = await anon().from(table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+      expect((await head.from(table).insert({} as never)).error?.code, table).toBe("42501");
+    }
+    for (const fn of ["staff_directory", "meeting_list"] as const) expect((await anon().rpc(fn, {} as never)).error, fn).not.toBeNull();
+    expect((await dev("run_meetings")).error).not.toBeNull();
+  });
+
+  it("works out the same answer deadline as the app", async () => {
+    const limit = { days: 1, minutes: 120 };
+    const cases: [string, string][] = [[`${today}T09:30`, `${nextDate(today, 6)}T10:00`], [`${today}T09:30`, `${nextDate(today)}T10:00`], [`${today}T09:30`, `${today}T11:30`],
+      [`${nextDate(today)}T13:00`, `${nextDate(today, 9)}T10:00`], [`${nextDate(today, 2)}T21:00`, `${nextDate(today, 30)}T10:00`], ["2027-06-15T10:00", "2027-07-20T10:00"]];
+    for (const [sent, start] of cases) {
+      const [a, b] = [Date.parse(`${sent}:00+03:00`), Date.parse(`${start}:00+03:00`)];
+      const { data } = await dev("dev_reply_due", { p_sent: new Date(a).toISOString(), p_start: new Date(b).toISOString() });
+      expect(Date.parse(data as string), `${sent} ${start}`).toBe(replyDue(a, b, setup!, limit));
+    }
+  });
+
+  it("is confirmed when every required person has approved, and only the people of a meeting see it", async () => {
+    const { data: meeting, error } = await propose(NURSE, "10:00", [TEACHER, TWO], [SUPERVISOR]);
+    expect(error).toBeNull();
+    expect(await notices(TEACHER)).toEqual(["meeting_request"]);
+    expect(await notices(NURSE)).toEqual([]);
+    expect(await read(TEACHER, meeting!)).toMatchObject({ status: "proposed", my_answer: "waiting", runs: false, waiting: 2, may_final: false });
+    expect((await read(NURSE, meeting!))?.reply_due_at).not.toBeNull();
+    for (const email of [HEAD, HR, PRINCIPAL]) {
+      expect(await read(email, meeting!)).toBeUndefined();
+      expect((await (await as(email)).from("meetings").select("id").eq("id", meeting!)).data).toEqual([]);
+      expect((await (await as(email)).rpc("meeting_people_list", { p_id: meeting! })).error).not.toBeNull();
+      expect(await answer(email, meeting!, "approved")).toBe("not_authorised");
+    }
+    expect(await answer(NURSE, meeting!, "approved")).toBe("not_authorised");
+    expect(await answer(SUPERVISOR, meeting!, "declined")).toBe("reason_required");
+    expect(await answer(SUPERVISOR, meeting!, "declined", "Invented private reason")).toBeUndefined();
+    expect(await notices(NURSE)).toEqual(["meeting_answer"]);
+    // The reason is for the organiser and the person only.
+    const reasonFor = async (email: string) => (await (await as(email)).rpc("meeting_people_list", { p_id: meeting! })).data!.find((p) => p.staff_id === id(SUPERVISOR))!.reason;
+    expect([await reasonFor(NURSE), await reasonFor(SUPERVISOR), await reasonFor(TEACHER)]).toEqual(["Invented private reason", "Invented private reason", null]);
+    expect((await (await as(TEACHER)).from("meeting_people").select("staff_id").eq("meeting_id", meeting!)).data).toEqual([{ staff_id: id(TEACHER) }]);
+    expect(await answer(TEACHER, meeting!, "approved")).toBeUndefined();
+    expect((await read(NURSE, meeting!))?.status).toBe("proposed");
+    expect(await answer(TWO, meeting!, "approved")).toBeUndefined();
+    expect((await read(NURSE, meeting!))?.status).toBe("confirmed");
+    expect(await notices(TEACHER)).toEqual(["meeting_confirmed"]);
+    expect(await notices(NURSE)).toEqual(["meeting_confirmed"]);
+    expect(await notices(SUPERVISOR)).toEqual([]);
+    for (const email of [TEACHER, NURSE])
+      expect((await (await as(email)).rpc("my_calendar", { p_from: day, p_to: day })).data).toContainEqual(expect.objectContaining({ ref: meeting, state: "confirmed" }));
+    // The answer is signed by the person who gave it, also the one that confirmed the meeting.
+    const row = (await (await as(TWO)).from("meeting_people").select("id").eq("meeting_id", meeting!).single()).data!.id;
+    const signed = (await (await as(NURSE)).rpc("record_signatures", { p_entity: "meeting_people", p_ids: [row] })).data!;
+    expect(signed.filter((s) => s.fields.includes("answered_at")).map((s) => s.staff_id)).toEqual([id(TWO)]);
+    expect((await (await as(HR)).rpc("record_signatures", { p_entity: "meeting_people", p_ids: [row] })).data).toEqual([]);
+  });
+
+  it("shows others only when a person is busy, and keeps own notes private", async () => {
+    const teacher = await as(TEACHER);
+    expect((await teacher.rpc("save_busy_time", { p_date: day, p_start: "12:00", p_end: "12:45", p_note: "Invented private note" })).error).toBeNull();
+    expect((await teacher.rpc("save_busy_time", { p_date: day, p_start: "13:00", p_end: "12:45" })).error?.message).toBe("time_invalid");
+    const nurse = await as(NURSE);
+    const { data } = await nurse.rpc("busy_times_of", { p_staff: [id(TEACHER)], p_from: day, p_to: day });
+    expect(Object.keys(data![0]).sort()).toEqual(["ends_at", "soft", "staff_id", "starts_at"]);
+    const start = (t: string) => new Date(`${day}T${t}:00+03:00`).getTime();
+    expect(data!.map((b) => Date.parse(b.starts_at))).toEqual(expect.arrayContaining([start("10:00"), start("12:00")]));
+    for (const email of [NURSE, HEAD, HR]) expect((await (await as(email)).from("busy_times").select("id")).data).toEqual([]);
+    const own = (await teacher.from("busy_times").select("id, note")).data!;
+    expect(own.map((o) => o.note)).toEqual(["Invented private note"]);
+    expect((await head.from("audit_log").select("id").eq("entity_id", own[0].id)).data).toEqual([]);
+    expect((await nurse.rpc("remove_busy_time", { p_id: own[0].id })).error?.message).toBe("not_found");
+    expect((await teacher.rpc("remove_busy_time", { p_id: own[0].id })).error).toBeNull();
+    const { data: people } = await nurse.rpc("staff_directory");
+    expect(people!.length).toBeGreaterThan(5);
+    expect(JSON.stringify(people)).not.toContain("@");
+  });
+
+  it("refuses two confirmed meetings at the same time, and lets one start when another ends", async () => {
+    const { data: second } = await propose(HEAD, "10:15", [TEACHER]);
+    expect(await answer(TEACHER, second!, "approved")).toBe("meeting_clash");
+    expect((await propose(TEACHER, "10:29", [HEAD])).error?.message).toBe("meeting_clash");
+    const { data: after } = await propose(HEAD, "10:30", [TEACHER]);
+    expect(await answer(TEACHER, after!, "approved")).toBeUndefined();
+    expect((await read(HEAD, after!))?.status).toBe("confirmed");
+    // Somebody who approved first and was then taken by another meeting holds the first one back.
+    const { data: a } = await propose(HEAD, "11:30", [TEACHER, TWO]);
+    expect(await answer(TEACHER, a!, "approved")).toBeUndefined();
+    const { data: b } = await propose(NURSE, "11:30", [TEACHER]);
+    expect(await answer(TEACHER, b!, "approved")).toBeUndefined();
+    expect(await answer(TWO, a!, "approved")).toBeUndefined();
+    expect((await read(HEAD, a!))?.status).toBe("proposed");
+    expect(await notices(HEAD)).toContain("meeting_clash");
+  });
+
+  it("a new time asks everyone again and keeps the earlier answers; only the organiser changes or cancels", async () => {
+    const { data: meeting } = await propose(NURSE, "07:00", [TEACHER], [TWO]);
+    expect(await answer(TEACHER, meeting!, "other_time", "", [])).toBe("time_or_reason");
+    expect(await answer(TEACHER, meeting!, "other_time", "", ["x"])).toBe("time_invalid");
+    expect(await answer(TEACHER, meeting!, "other_time", "", ["08:00", "08:30", "09:00", "09:30"].map((t) => `${day} ${t}`))).toBe("time_invalid");
+    expect(await answer(TEACHER, meeting!, "other_time", "", [`${day} 08:00`])).toBeUndefined();
+    const nurse = await as(NURSE);
+    expect((await nurse.from("meeting_suggestions").select("starts_at").eq("meeting_id", meeting!)).data).toHaveLength(1);
+    expect((await (await as(TWO)).from("meeting_suggestions").select("starts_at").eq("meeting_id", meeting!)).data).toEqual([]);
+    const change = async (c: Client, time: string, place = "Room 2") =>
+      (await c.rpc("change_meeting", { p_id: meeting!, p_subject: "Invented subject", p_notes: "", p_place: place, p_date: day, p_start: time, p_minutes: 30 })).error?.message;
+    expect(await change(await as(TEACHER), "08:00")).toBe("not_authorised");
+    expect(await change(nurse, "08:00")).toBeUndefined();
+    expect(await read(TEACHER, meeting!)).toMatchObject({ round: 2, my_answer: "waiting", status: "proposed", place: "Room 2" });
+    expect((await (await as(TEACHER)).from("meeting_earlier_answers").select("round, answer").eq("meeting_id", meeting!)).data).toEqual([{ round: 1, answer: "other_time" }]);
+    expect(await notices(TWO)).toContain("meeting_moved");
+    expect(await answer(TEACHER, meeting!, "approved")).toBeUndefined();
+    expect(await change(nurse, "08:00", "Room 3")).toBeUndefined();
+    expect(await read(NURSE, meeting!)).toMatchObject({ status: "confirmed", place: "Room 3" });
+    expect((await nurse.rpc("set_final_time", { p_id: meeting!, p_place: "Room 3", p_date: day, p_start: "09:00", p_minutes: 30 })).error?.message).toBe("final_too_early");
+    expect((await nurse.rpc("set_meeting_required", { p_id: meeting!, p_staff: id(TEACHER), p_required: false })).error?.message).toBe("person_required");
+    expect((await nurse.rpc("add_to_meeting", { p_id: meeting!, p_staff: id(SUPERVISOR), p_required: false })).error).toBeNull();
+    expect((await nurse.rpc("add_to_meeting", { p_id: meeting!, p_staff: id(SUPERVISOR), p_required: false })).error?.message).toBe("already_invited");
+    expect((await (await as(TEACHER)).rpc("cancel_meeting", { p_id: meeting!, p_reason: "x" })).error?.message).toBe("not_authorised");
+    expect((await nurse.rpc("cancel_meeting", { p_id: meeting!, p_reason: " " })).error?.message).toBe("reason_required");
+    expect((await nurse.rpc("cancel_meeting", { p_id: meeting!, p_reason: "Invented" })).error).toBeNull();
+    expect(await answer(TEACHER, meeting!, "approved")).toBe("meeting_closed");
+  });
+
+  it("making somebody optional can confirm a meeting", async () => {
+    const { data: meeting } = await propose(NURSE, "06:00", [TEACHER, TWO]);
+    await answer(TEACHER, meeting!, "approved");
+    await answer(TWO, meeting!, "declined", "Invented");
+    expect((await (await as(NURSE)).rpc("set_meeting_required", { p_id: meeting!, p_staff: id(TWO), p_required: false })).error).toBeNull();
+    expect((await read(NURSE, meeting!))?.status).toBe("confirmed");
+  });
+
+  it("the meeting about an escalation: Principal or HR only, no declining, a final time only when no time was agreed", async () => {
+    const warning = await level3();
+    for (const email of [HEAD, HR, TEACHER, "vice.principal@nvs-dev.test"]) expect((await propose(email, "09:00", [], [], warning)).error?.message, email).toBe("not_authorised");
+    const { data: meeting, error } = await propose(PRINCIPAL, "09:00", [], [], warning);
+    expect(error).toBeNull();
+    expect((await propose(PRINCIPAL, "09:30", [], [], warning)).error?.message).toBe("meeting_exists");
+    expect(await read(TEACHER, meeting!)).toMatchObject({ kind: "escalation", subject: "", about_me: true, my_required: true });
+    expect(await read(HR, meeting!)).toMatchObject({ status: "proposed", runs: false, my_answer: null });
+    expect(await read(HEAD, meeting!)).toBeUndefined();
+    expect(await answer(TEACHER, meeting!, "declined", "Invented")).toBe("cannot_decline");
+    const principal = await as(PRINCIPAL);
+    const final = async (c: Client, time = "09:15") => (await c.rpc("set_final_time", { p_id: meeting!, p_place: "Office", p_date: day, p_start: time, p_minutes: 30 })).error?.message;
+    expect(await final(principal)).toBe("final_too_early");
+    expect((await principal.rpc("set_meeting_required", { p_id: meeting!, p_staff: id(TEACHER), p_required: false })).error?.message).toBe("person_required");
+    expect(await answer(TEACHER, meeting!, "other_time", "", [`${day} 13:00`])).toBe("reason_required");
+    expect(await answer(TEACHER, meeting!, "other_time", "Invented reason", [`${day} 13:00`])).toBeUndefined();
+    expect((await read(PRINCIPAL, meeting!))?.may_final).toBe(true);
+    expect(await final(await as(HR))).toBe("not_authorised");
+    expect(await final(principal, "10:00")).toBe("meeting_clash"); // the teacher has a confirmed meeting then
+    expect(await final(principal)).toBeUndefined();
+    expect(await read(TEACHER, meeting!)).toMatchObject({ status: "confirmed", my_answer: "waiting" });
+    expect((await read(TEACHER, meeting!))?.final_at).not.toBeNull();
+    expect((await (await as(TEACHER)).rpc("my_calendar", { p_from: day, p_to: day })).data).toContainEqual(expect.objectContaining({ ref: meeting, state: "confirmed" }));
+    expect(await final(principal)).toBe("final_too_early");
+    expect((await (await as(HR)).from("meeting_earlier_answers").select("reason").eq("meeting_id", meeting!)).data).toEqual([{ reason: "Invented reason" }]);
+    // Cancelling the escalation cancels its meeting.
+    expect((await principal.rpc("cancel_warning", { p_id: warning, p_reason: "Invented" })).error).toBeNull();
+    expect((await read(TEACHER, meeting!))?.status).toBe("cancelled");
+  });
+
+  it("the job reminds, lapses and tells of absences, once each", async () => {
+    await dev("dev_clear_meetings");
+    const { data: waiting } = await propose(NURSE, "10:00", [TEACHER, TWO], [SUPERVISOR]);
+    await answer(TWO, waiting!, "approved");
+    expect((await dev("dev_age_meeting", { p_id: waiting, p_what: "due" })).error).toBeNull();
+    const { data: over } = await propose(NURSE, "12:00", [TWO]);
+    expect((await dev("dev_age_meeting", { p_id: over, p_what: "over" })).error).toBeNull();
+    const officer = await as("substitutions@nvs-dev.test");
+    // The absence day must be a school day; otherwise there is nothing to record.
+    const absent = schoolDay(day, setup!);
+    if (absent) expect((await officer.rpc("record_teacher_absence", { p_staff: id(TWO), p_from: day, p_to: day, p_reason: "Invented" })).error).toBeNull();
+    for (let i = 0; i < 2; i++) expect((await dev("dev_run_meetings")).error).toBeNull();
+    expect(await notices(TEACHER)).toEqual(["meeting_reminder", "meeting_request"]);
+    expect(await notices(SUPERVISOR)).toEqual(["meeting_request"]);
+    expect(await notices(NURSE)).toEqual([...(absent ? ["meeting_absent"] : []), "meeting_lapsed", "meeting_unanswered"]);
+    expect(await notices(TWO)).toEqual(["meeting_lapsed"]);
+    expect((await read(NURSE, over!))?.status).toBe("lapsed");
+    if (absent) {
+      const row = (await officer.from("teacher_absences").select("id").eq("staff_id", id(TWO)).eq("on_date", day).single()).data!;
+      await officer.rpc("remove_teacher_absence", { p_id: row.id });
+    }
   });
 });

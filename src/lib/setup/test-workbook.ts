@@ -159,6 +159,8 @@ export function inventedSheets(): Record<string, SheetRows> {
       ["SUBJ_EXC_HIGH", "Subject absence with excuse, 3 or more lessons a week", "8, 14, 21"],
       ["LESSON_LATE", "Lateness to lessons: deduction from lateness no.", 3],
       ["LESSON_LATE_MARK", "Mark for each lateness to a lesson", 0.25],
+      ["MEET_REPLY_DAYS", "Answer a meeting request within (school days)", 1],
+      ["MEET_REPLY_MIN", "Answer at the latest before the meeting (minutes)", 120],
       ["COUNSELLOR_MIN", "Counsellor attends a referral within (minutes)", 15],
       ["REPORT_ONTIME", "Daily reports on time", 0.95],
       ["VERIFY_MATCH", "Verification match rate", 0.95],

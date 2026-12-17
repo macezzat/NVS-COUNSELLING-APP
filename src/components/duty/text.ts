@@ -30,13 +30,20 @@ export function noticeText(d: DutyStrings, n: Notice, ar: boolean): string {
     uncovered: data.uncovered ?? 0,
     name: String((ar && data.nameAr ? data.nameAr : data.nameEn) ?? ""),
     title: data.level ? levelTitle(d, Number(data.level)) : "",
+    subject: data.escalation ? d.meetingAbout : (data.subject ?? ""),
+    time: data.time ?? "",
+    answer: data.answer ? (d.meetingAnswers[String(data.answer) as keyof DutyStrings["meetingAnswers"]] ?? "") : "",
   });
 }
+
+/** Notices closed by what the person does on their page (confirming receipt, answering), not by a button. */
+export const needsAnswer = (n: Notice) => ["warning", "meeting_request", "meeting_moved", "meeting_reminder", "meeting_final"].includes(n.kind);
 
 /** Where a notice leads. */
 export function noticePath(locale: string, n: Notice): string {
   const data = (n.data ?? {}) as Record<string, string | undefined>;
   if (n.kind.startsWith("warning")) return `/${locale}/warnings/${data.warning}`;
+  if (n.kind.startsWith("meeting")) return `/${locale}/meetings/${data.meeting}`;
   if (n.kind === "deductions") return `/${locale}/lessons/marks`;
   if (n.kind === "uncovered") return `/${locale}/admin/teacher-absences?date=${data.date}`;
   return `/${locale}/lessons/missed?week=${data.week ?? data.date}`;

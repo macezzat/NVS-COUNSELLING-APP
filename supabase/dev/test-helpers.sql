@@ -110,3 +110,39 @@ revoke all on function app.dev_only(), public.dev_missed_week(text, date, int, t
   public.dev_clear_follow_up(), public.dev_reset_signature(text), public.dev_tamper_test() from public, anon;
 grant execute on function public.dev_missed_week(text, date, int, text, text), public.dev_lates(text, text, date, int),
   public.dev_clear_follow_up(), public.dev_reset_signature(text), public.dev_tamper_test() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Meetings and calendars (step 8D)
+-- ---------------------------------------------------------------------------
+create or replace function public.dev_clear_meetings() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.dev_only();
+  delete from public.meetings where true;
+  delete from public.busy_times where true;
+  delete from public.staff_notices where kind like 'meeting\_%';
+end $$;
+-- Moves the clock of a meeting: its answer deadline has passed ('due'), it starts now ('over'), or it was confirmed yesterday ('yesterday').
+create or replace function public.dev_age_meeting(p_id uuid, p_what text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.dev_only();
+  if p_what = 'due' then update public.meetings set sent_at = now() - interval '2 days', reply_due_at = now() - interval '1 minute' where id = p_id; end if;
+  if p_what = 'over' then update public.meetings set starts_at = now() - interval '1 minute', ends_at = now() + interval '29 minutes' where id = p_id; end if;
+  if p_what = 'yesterday' then update public.meetings set confirmed_at = now() - interval '1 day' where id = p_id; end if;
+end $$;
+create or replace function public.dev_run_meetings() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.dev_only();
+  perform app.run_meetings();
+end $$;
+-- The answer deadline of the database, for comparison with replyDue() in src/lib/meetings/rules.ts.
+create or replace function public.dev_reply_due(p_sent timestamptz, p_start timestamptz) returns timestamptz
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform app.dev_only();
+  return app.reply_due(app.current_year_id(), p_sent, p_start);
+end $$;
+revoke all on function public.dev_clear_meetings(), public.dev_age_meeting(uuid, text), public.dev_run_meetings(), public.dev_reply_due(timestamptz, timestamptz) from public, anon;
+grant execute on function public.dev_clear_meetings(), public.dev_age_meeting(uuid, text), public.dev_run_meetings(), public.dev_reply_due(timestamptz, timestamptz) to authenticated;

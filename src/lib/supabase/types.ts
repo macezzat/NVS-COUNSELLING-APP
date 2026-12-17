@@ -33,6 +33,47 @@ export type Database = {
         Update: { id?: number; sealed_at?: string; first_id?: number; last_id?: number; entries?: number; hash?: string; previous_hash?: string };
         Relationships: [];
       };
+      busy_times: {
+        Row: { id: string; staff_id: string; starts_at: string; ends_at: string; note: string | null; created_at: string };
+        Insert: { id?: string; staff_id: string; starts_at: string; ends_at: string; note?: string | null; created_at?: string };
+        Update: { id?: string; staff_id?: string; starts_at?: string; ends_at?: string; note?: string | null; created_at?: string };
+        Relationships: [
+          { foreignKeyName: "busy_times_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      meetings: {
+        Row: { id: string; academic_year_id: string; kind: string; warning_id: string | null; organiser_id: string; subject: string; notes: string | null; place: string; starts_at: string; ends_at: string; round: number; status: string; sent_at: string; reply_due_at: string | null; confirmed_at: string | null; final_at: string | null; closed_at: string | null; close_reason: string | null; created_at: string };
+        Insert: { id?: string; academic_year_id: string; kind: string; warning_id?: string | null; organiser_id: string; subject: string; notes?: string | null; place: string; starts_at: string; ends_at: string; round?: number; status?: string; sent_at?: string; reply_due_at?: string | null; confirmed_at?: string | null; final_at?: string | null; closed_at?: string | null; close_reason?: string | null; created_at?: string };
+        Update: { id?: string; academic_year_id?: string; kind?: string; warning_id?: string | null; organiser_id?: string; subject?: string; notes?: string | null; place?: string; starts_at?: string; ends_at?: string; round?: number; status?: string; sent_at?: string; reply_due_at?: string | null; confirmed_at?: string | null; final_at?: string | null; closed_at?: string | null; close_reason?: string | null; created_at?: string };
+        Relationships: [
+          { foreignKeyName: "meetings_organiser_id_fkey"; columns: ["organiser_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "meetings_warning_id_fkey"; columns: ["warning_id"]; isOneToOne: false; referencedRelation: "duty_warnings"; referencedColumns: ["id"] },
+        ];
+      };
+      meeting_people: {
+        Row: { id: string; meeting_id: string; staff_id: string; required: boolean; answer: string; reason: string | null; added_at: string; seen_at: string | null; answered_at: string | null };
+        Insert: { id?: string; meeting_id: string; staff_id: string; required: boolean; answer?: string; reason?: string | null; added_at?: string; seen_at?: string | null; answered_at?: string | null };
+        Update: { id?: string; meeting_id?: string; staff_id?: string; required?: boolean; answer?: string; reason?: string | null; added_at?: string; seen_at?: string | null; answered_at?: string | null };
+        Relationships: [
+          { foreignKeyName: "meeting_people_meeting_id_fkey"; columns: ["meeting_id"]; isOneToOne: false; referencedRelation: "meetings"; referencedColumns: ["id"] },
+          { foreignKeyName: "meeting_people_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      meeting_earlier_answers: {
+        Row: { meeting_id: string; round: number; staff_id: string; starts_at: string; sent_at: string; answer: string; reason: string | null; seen_at: string | null; answered_at: string | null };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      meeting_suggestions: {
+        Row: { id: string; meeting_id: string; staff_id: string; round: number; starts_at: string };
+        Insert: { id?: string; meeting_id: string; staff_id: string; round: number; starts_at: string };
+        Update: { id?: string; meeting_id?: string; staff_id?: string; round?: number; starts_at?: string };
+        Relationships: [
+          { foreignKeyName: "meeting_suggestions_meeting_id_fkey"; columns: ["meeting_id"]; isOneToOne: false; referencedRelation: "meetings"; referencedColumns: ["id"] },
+          { foreignKeyName: "meeting_suggestions_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
       alert_receipts: {
         Row: { acknowledged_at: string | null; alert_key: string; id: string; staff_id: string; viewed_at: string };
         Insert: { acknowledged_at?: string | null; alert_key: string; id?: string; staff_id: string; viewed_at?: string };
@@ -547,6 +588,44 @@ export type Database = {
       check_seals: { Args: { p_last?: number | null }; Returns: { checked: number; entries: number; sealed_at: string | null; code: string | null; broken_at: string | null }[] };
       check_code: { Args: { p_code: string }; Returns: { name_en: string; name_ar: string; signed_at: string; entity: string; entity_id: string; unchanged: boolean }[] };
       signature_overview: { Args: never; Returns: { staff_id: string; name_en: string; name_ar: string; posts_en: string | null; posts_ar: string | null; added_at: string | null; due: string[] }[] };
+      busy_times_of: { Args: { p_staff: string[]; p_from: string; p_to: string; p_except?: string }; Returns: { staff_id: string; starts_at: string; ends_at: string; soft: boolean }[] };
+      my_calendar: {
+        Args: { p_from: string; p_to: string };
+        Returns: {
+          starts_at: string; ends_at: string; kind: string; title_en: string; title_ar: string; place: string | null; ref: string | null;
+          state: string | null; escalation: boolean; round: number | null;
+        }[];
+      };
+      staff_directory: { Args: never; Returns: { staff_id: string; name_en: string; name_ar: string; posts_en: string | null; posts_ar: string | null; roles: string[]; departments: string[] }[] };
+      save_busy_time: { Args: { p_date: string; p_start: string; p_end: string; p_note?: string }; Returns: undefined };
+      remove_busy_time: { Args: { p_id: string }; Returns: undefined };
+      propose_meeting: {
+        Args: { p_subject: string; p_notes: string; p_place: string; p_date: string; p_start: string; p_minutes: number; p_required: string[]; p_optional?: string[]; p_warning?: string };
+        Returns: string;
+      };
+      answer_meeting: { Args: { p_id: string; p_answer: string; p_reason?: string; p_times?: string[] }; Returns: undefined };
+      see_meeting: { Args: { p_id: string }; Returns: undefined };
+      change_meeting: { Args: { p_id: string; p_subject: string; p_notes: string; p_place: string; p_date: string; p_start: string; p_minutes: number }; Returns: undefined };
+      add_to_meeting: { Args: { p_id: string; p_staff: string; p_required: boolean }; Returns: undefined };
+      set_meeting_required: { Args: { p_id: string; p_staff: string; p_required: boolean }; Returns: undefined };
+      cancel_meeting: { Args: { p_id: string; p_reason: string }; Returns: undefined };
+      set_final_time: { Args: { p_id: string; p_place: string; p_date: string; p_start: string; p_minutes: number }; Returns: undefined };
+      meeting_list: {
+        Args: { p_id?: string };
+        Returns: {
+          id: string; kind: string; warning_id: string | null; subject: string; notes: string | null; place: string; starts_at: string; ends_at: string; round: number; status: string;
+          sent_at: string; reply_due_at: string | null; confirmed_at: string | null; final_at: string | null; closed_at: string | null; close_reason: string | null;
+          organiser_id: string; organiser_en: string; organiser_ar: string; runs: boolean; my_answer: string | null; my_reason: string | null; my_required: boolean | null; about_me: boolean;
+          waiting: number; approved: number; may_final: boolean;
+        }[];
+      };
+      meeting_people_list: {
+        Args: { p_id: string };
+        Returns: {
+          id: string; staff_id: string; name_en: string; name_ar: string; posts_en: string | null; posts_ar: string | null; required: boolean; answer: string; reason: string | null;
+          seen_at: string | null; answered_at: string | null; unavailable: boolean; about: boolean;
+        }[];
+      };
       report_attendance: { Args: Record<PropertyKey, never>; Returns: string };
       bus_absentees: {
         Args: Record<PropertyKey, never>;
