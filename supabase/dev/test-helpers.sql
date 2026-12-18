@@ -58,6 +58,13 @@ language plpgsql security definer set search_path = '' as $$
 begin
   perform app.dev_only();
   delete from public.missed_lessons where true;
+  -- HR cases point to the warnings and are kept as evidence: lift the guard for the invented ones only here.
+  alter table public.hr_case_steps disable trigger hr_case_steps_keep;
+  alter table public.hr_cases disable trigger hr_cases_keep;
+  delete from public.hr_case_steps where true;
+  delete from public.hr_cases where true;
+  alter table public.hr_case_steps enable trigger hr_case_steps_keep;
+  alter table public.hr_cases enable trigger hr_cases_keep;
   delete from public.duty_warnings where true;
   delete from public.staff_notices where true;
   delete from public.teacher_absences where true;
@@ -146,3 +153,48 @@ begin
 end $$;
 revoke all on function public.dev_clear_meetings(), public.dev_age_meeting(uuid, text), public.dev_run_meetings(), public.dev_reply_due(timestamptz, timestamptz) from public, anon;
 grant execute on function public.dev_clear_meetings(), public.dev_age_meeting(uuid, text), public.dev_run_meetings(), public.dev_reply_due(timestamptz, timestamptz) to authenticated;
+
+-- Step 8C-2 (HR record). Makes an escalation or an HR case older, to test the six months and the lifting.
+create or replace function public.dev_age_warning(p_id uuid, p_days int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.dev_only();
+  update public.duty_warnings set issued_at = issued_at - make_interval(days => p_days) where id = p_id;
+end $$;
+
+create or replace function public.dev_age_case(p_id uuid, p_days int) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform app.dev_only();
+  alter table public.hr_case_steps disable trigger hr_case_steps_keep;
+  update public.hr_cases set known_on = known_on - p_days where id = p_id;
+  update public.hr_case_steps set on_date = on_date - p_days where case_id = p_id;
+  alter table public.hr_case_steps enable trigger hr_case_steps_keep;
+end $$;
+
+-- The levels the nightly job gives a past day of a building with these confirmations
+-- ([{"task": 18, "slot": "", "at": 441}], minutes after midnight). Nothing is kept: the block is rolled back.
+create or replace function public.dev_duty_day(p_date date, p_building text, p_conf jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v jsonb;
+begin
+  perform app.dev_only();
+  begin
+    delete from public.task_confirmations where on_date = p_date and building_code = p_building;
+    insert into public.task_confirmations (academic_year_id, on_date, building_code, task_no, slot, confirmed_at, staff_id)
+    select app.current_year_id(), p_date, p_building, (c ->> 'task')::smallint, c ->> 'slot',
+      app.bahrain(p_date, time '00:00') + make_interval(mins => (c ->> 'at')::int), app.current_staff_id()
+    from jsonb_array_elements(p_conf) c;
+    select coalesce(jsonb_agg(jsonb_build_object('taskNo', d.task_no, 'slot', d.slot, 'dueMinutes', d.due_minutes, 'doneMinutes', d.done_minutes, 'level', d.level)
+      order by d.task_no, d.slot), '[]') into v
+    from app.duty_day(app.current_year_id(), p_date, p_building) d;
+    raise exception 'dev_rollback';
+  exception when raise_exception then
+    if sqlerrm <> 'dev_rollback' then raise; end if;
+  end;
+  return v;
+end $$;
+
+revoke all on function public.dev_age_warning(uuid, int), public.dev_age_case(uuid, int), public.dev_duty_day(date, text, jsonb) from public, anon;
+grant execute on function public.dev_age_warning(uuid, int), public.dev_age_case(uuid, int), public.dev_duty_day(date, text, jsonb) to authenticated;

@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 // and the database writes the audit log.
 const KNOWN = [
   "not_authorised", "reason_required", "text_required", "outcome_invalid", "reply_missing", "warning_cancelled", "warning_closed",
-  "dates_invalid", "not_a_teacher", "no_days", "none_chosen", "deduction_withdrawn", "already_decided", "not_found",
+  "dates_invalid", "not_a_teacher", "no_days", "none_chosen", "deduction_withdrawn", "already_decided", "not_found", "hr_case", "hr_decided",
 ];
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 

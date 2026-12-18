@@ -8,11 +8,13 @@ import { config } from "dotenv";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isTeachingDay } from "@/lib/control/engine";
 import { casesDue, limitsFrom } from "@/lib/followup/rules";
+import { dutyLevels } from "@/lib/hr/late-duties";
+import { addDays, addMonths, complaintDue } from "@/lib/hr/rules";
 import { shiftWeek, subjectAbsence, weekStart } from "@/lib/lessons/follow-up";
 import { checkKind } from "@/lib/lessons/rules";
 import { nextDate, replyDue, schoolDay } from "@/lib/meetings/rules";
 import { readYearSetup } from "@/lib/setup/parse-workbook";
-import { datesBetween } from "@/lib/setup/school-days";
+import { datesBetween, isSchoolDay } from "@/lib/setup/school-days";
 import { buildXlsx, controlTestSheets, inventedSheets } from "@/lib/setup/test-workbook";
 import { ensureSignedUp, inventedSignature } from "@/lib/signature/test-signatures";
 import type { Database, Json } from "@/lib/supabase/types";
@@ -922,7 +924,10 @@ describe("lessons not recorded, warnings, subject absence and lateness marks", (
     expect(await notices(VP)).toContain("warning_copy");
     expect(await notices(HEAD)).toContain("week_school");
     for (const email of [HOD, VP, PRINCIPAL, HEAD]) expect((await warnings(email)).map((x) => x.id), email).toEqual([w.id]);
-    for (const email of [TWO, SUPERVISOR, HR, OFFICER, "reception@nvs-dev.test"]) {
+    // HR keeps every level of every member of staff (decision of 16 Dec 2026), with the lessons but no student names.
+    expect((await warnings(HR)).map((x) => x.id)).toEqual([w.id]);
+    expect((await (await as(HR)).rpc("warning_lessons", { p_id: w.id })).data).toHaveLength(3);
+    for (const email of [TWO, SUPERVISOR, OFFICER, "reception@nvs-dev.test"]) {
       expect(await warnings(email), email).toEqual([]);
       const c = await as(email);
       expect((await c.from("duty_warnings").select("id")).data ?? [], email).toEqual([]);
@@ -940,7 +945,7 @@ describe("lessons not recorded, warnings, subject absence and lateness marks", (
     expect(await reply(TEACHER, w.id)).toBe("warning_closed");
   });
 
-  it("levels 2 to 4: vice principal, Principal, then HR, who sees only levels 3 and 4", async () => {
+  it("levels 2 to 4: vice principal, Principal, then HR, where a referral and level 4 open an HR case", async () => {
     await missed(TEACHER, 7, 3);
     const [two] = await warnings(TEACHER);
     expect(two).toMatchObject({ level: 2, issuer_role: "VICE_PRINCIPAL", earlier: 1 });
@@ -951,19 +956,22 @@ describe("lessons not recorded, warnings, subject absence and lateness marks", (
     await missed(TEACHER, 6, 4);
     const [three] = await warnings(TEACHER);
     expect(three).toMatchObject({ level: 3, lessons: 4, issuer_role: "PRINCIPAL" });
-    expect((await warnings(HR)).map((w) => w.level)).toEqual([3]);
+    expect((await warnings(HR)).map((w) => w.level)).toEqual([3, 2, 1]);
     const hr = await as(HR);
     expect((await hr.rpc("record_hr_action", { p_id: three.id, p_text: "Invented" })).error?.message).toBe("not_authorised"); // not referred yet
     expect(await outcome(HEAD, three.id, "hr_referral")).toBe("not_authorised");
     expect(await outcome(PRINCIPAL, three.id, "hr_referral")).toBeUndefined();
-    expect(await notices(HR)).toEqual(["warning_hr"]);
-    expect((await hr.rpc("record_hr_action", { p_id: three.id, p_text: "Invented" })).error).toBeNull();
+    expect(await notices(HR)).toEqual(["hr_case", "warning_hr"]);
+    // HR now acts through the steps of the case, not a free text.
+    expect((await hr.rpc("record_hr_action", { p_id: three.id, p_text: "Invented" })).error?.message).toBe("hr_case");
+    expect((await warnings(HR)).find((w) => w.id === three.id)?.case_id).not.toBeNull();
 
     await missed(TEACHER, 5, 3);
     const [four] = await warnings(TEACHER);
     expect(four).toMatchObject({ level: 4, issuer_role: "HR_HEAD" });
     expect(await outcome(PRINCIPAL, four.id, "written_warning")).toBe("not_authorised");
-    expect((await warnings(HR)).map((w) => w.level)).toEqual([4, 3]);
+    expect((await warnings(HR)).map((w) => w.level)).toEqual([4, 3, 2, 1]);
+    expect((await warnings(HR))[0].case_id).not.toBeNull();
   });
 
   it("a cancelled warning needs a reason, stays visible and does not count", async () => {
@@ -973,7 +981,9 @@ describe("lessons not recorded, warnings, subject absence and lateness marks", (
     expect(await cancel(HEAD, four.id, " ")).toBe("reason_required");
     expect(await cancel(HEAD, four.id, "Invented: the system was down")).toBeUndefined();
     expect(await cancel(PRINCIPAL, four.id, "Invented")).toBe("warning_cancelled");
-    expect((await (await as(HR)).rpc("record_hr_action", { p_id: four.id, p_text: "Invented" })).error?.message).toBe("warning_cancelled");
+    expect((await (await as(HR)).rpc("record_hr_action", { p_id: four.id, p_text: "Invented" })).error?.message).toBe("hr_case");
+    // Cancelling the escalation withdrew its case, before any decision.
+    expect((await (await as(HR)).rpc("hr_case_list", { p_archive: true })).data?.map((c) => c.warning_id)).toContain(four.id);
     await missed(TEACHER, 4, 3);
     const rows = await warnings(TEACHER);
     expect(rows.map((w) => [w.level, w.cancelled_at !== null])).toEqual([[4, false], [4, true], [3, false], [2, false], [1, false]]);
@@ -1410,5 +1420,173 @@ describe("meetings and calendars (step 8D)", () => {
       const row = (await officer.from("teacher_absences").select("id").eq("staff_id", id(TWO)).eq("on_date", day).single()).data!;
       await officer.rpc("remove_teacher_absence", { p_id: row.id });
     }
+  });
+});
+
+describe("the HR record (step 8C-2)", () => {
+  const TEACHER = "teacher@nvs-dev.test";
+  const TWO = "teacher.two@nvs-dev.test";
+  const HOD = "hod.math@nvs-dev.test";
+  const PRINCIPAL = "principal@nvs-dev.test";
+  const HR = "hr.head@nvs-dev.test";
+  const TABLES = ["hr_cases", "hr_case_steps", "late_duties", "duty_rules", "duty_rule_steps", "duty_days_closed"] as const;
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bahrain" }).format(new Date());
+  const { setup } = readYearSetup(buildXlsx(controlTestSheets(today)));
+  const week = (n: number) => shiftWeek(weekStart(today, setup!.year.weekendDays), -n);
+  const dev = (fn: string, args: object = {}) => head.rpc(fn as never, args as never) as unknown as Promise<{ data: unknown; error: { message: string } | null }>;
+  // Each teacher with a class of their own, so their lessons never meet.
+  const missed = async (teacher: string, weeksAgo: number) =>
+    expect((await dev("dev_missed_week", { p_teacher: teacher, p_week: week(weeksAgo), p_lessons: 3, p_class: teacher === TWO ? "5A" : "1A", p_subject: "MATH" })).error).toBeNull();
+  const warnings = async (email: string, filter: { p_staff?: string; p_archive?: boolean } = {}) => (await (await as(email)).rpc("warning_list", filter)).data ?? [];
+  const cases = async (email: string, archive = false) => (await (await as(email)).rpc("hr_case_list", { p_archive: archive })).data ?? [];
+  const step = async (email: string, id: string, s: string, body = "Invented", detail: Json = {}) =>
+    (await (await as(email)).rpc("hr_step", { p_case: id, p_step: s, p_body: body, p_detail: detail })).error?.message;
+  const receipt = async (email: string, id: string) => (await (await as(email)).rpc("acknowledge_hr_case", { p_case: id, p_language: "en" })).error?.message;
+  const outcome = async (email: string, id: string, o: string) =>
+    (await (await as(email)).rpc("record_warning_outcome", { p_id: id, p_outcome: o, p_text: "Invented minutes" })).error?.message;
+  const working = (d: string) => isSchoolDay(d, setup!.year.weekendDays, setup!.calendar);
+  const months = (from: string, n: number) => addMonths(from, n);
+  const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+  /** Level 3 of a teacher, from three weeks in a row. */
+  const level3 = async (teacher: string) => {
+    for (const n of [4, 3, 2]) await missed(teacher, n);
+    return (await warnings(PRINCIPAL)).find((w) => w.level === 3 && w.staff_en === (teacher === TEACHER ? "Test Teacher" : "Test Teacher Two"))!;
+  };
+
+  beforeAll(async () => {
+    const { data: batch } = await head
+      .from("import_batches")
+      .insert({ file_name: "rls-hr.xlsx", file_sha256: "2".repeat(64), year_name: setup!.year.name, has_errors: false, issues: [], setup: JSON.parse(JSON.stringify(setup)) })
+      .select("id")
+      .single();
+    expect((await head.rpc("apply_year_import", { p_batch: batch!.id })).error).toBeNull();
+    expect((await dev("dev_clear_follow_up")).error).toBeNull();
+  }, 60_000);
+  afterAll(async () => {
+    await dev("dev_clear_follow_up");
+  });
+
+  it("signed-out visitors read nothing; nobody writes the tables or runs the job directly", async () => {
+    // duty_rules and its companions are not in the app's types: nothing in the app reads them.
+    const from = (c: Client, t: string) => c.from(t as "hr_cases");
+    for (const table of TABLES) {
+      const { data, error } = await from(anon(), table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+      expect((await from(head, table).insert({} as never)).error?.code, table).toBe("42501");
+    }
+    expect((await anon().rpc("hr_case_list", {})).error).not.toBeNull();
+    expect((await head.rpc("hr_staff", {})).error?.message).toBe("not_authorised");
+    expect((await dev("close_duties")).error).not.toBeNull();
+  });
+
+  it("a referral opens a case; the steps go in order, each by the right person; a decided case cannot be cancelled", async () => {
+    const three = await level3(TEACHER);
+    expect(await outcome(PRINCIPAL, three.id, "hr_referral")).toBeUndefined();
+    const c = (await cases(HR)).find((x) => x.warning_id === three.id)!;
+    expect(c).toMatchObject({ kind: "hr", next: ["fault"], known_on: today, start_by: addDays(today, 7), decide_by: addDays(today, 30), acts: true });
+    expect((await cases(TEACHER)).map((x) => [x.id, x.mine, x.acts])).toEqual([[c.id, true, false]]);
+    for (const email of [HOD, PRINCIPAL, HEAD, TWO, SUPERVISOR]) expect(await cases(email), email).toEqual([]);
+
+    expect(await step(TEACHER, c.id, "fault")).toBe("not_authorised");
+    expect(await step(PRINCIPAL, c.id, "fault")).toBe("not_authorised");
+    expect(await step(HR, c.id, "decision", "Invented", { decision: "written_notice" })).toBe("step_not_now");
+    expect(await step(HR, c.id, "fault", " ")).toBe("text_required");
+    expect(await step(HR, c.id, "fault")).toBeUndefined();
+    expect((await (await as(TEACHER)).from("staff_notices").select("kind").eq("ref", c.id)).data?.map((n) => n.kind)).toEqual(["hr_fault"]);
+    expect(await step(HOD, c.id, "answer")).toBe("not_authorised");
+    expect(await step(TEACHER, c.id, "answer")).toBeUndefined();
+    expect(await step(HR, c.id, "decision", "Invented", { decision: "written_notice" })).toBe("step_not_now"); // no hearing yet
+    expect(await step(HR, c.id, "hearing")).toBeUndefined();
+    expect(await step(HR, c.id, "decision", "Invented", { decision: "pay_cut" })).toBe("decision_invalid");
+    expect(await step(HR, c.id, "decision", "Invented reasons", { decision: "written_notice" })).toBeUndefined();
+    expect((await warnings(TEACHER)).find((w) => w.id === three.id)?.hr_text).toBe("Invented reasons");
+    expect((await (await as(HEAD)).rpc("cancel_warning", { p_id: three.id, p_reason: "Invented" })).error?.message).toBe("hr_decided");
+
+    // Told: by the person's receipt (or a registered letter recorded by HR), once.
+    expect(await step(TEACHER, c.id, "told", "", { letter: "R1" })).toBe("not_authorised");
+    expect(await receipt(HOD, c.id)).toBe("not_authorised");
+    expect(await receipt(TEACHER, c.id)).toBeUndefined();
+    expect(await receipt(TEACHER, c.id)).toBe("step_not_now");
+    const told = (await cases(TEACHER))[0];
+    expect(told.complaint_by).toBe(complaintDue(today, 7, working));
+    expect((await (await as(TEACHER)).rpc("hr_complaint_due", { p_told: today })).data).toBe(told.complaint_by);
+    expect(await step(TEACHER, c.id, "complaint")).toBeUndefined();
+    expect(await step(TEACHER, c.id, "complaint_answer")).toBe("not_authorised");
+    expect(await step(HR, c.id, "complaint_answer")).toBeUndefined();
+    expect(await step(HR, c.id, "lifted", "")).toBe("step_not_now");
+
+    // Six months after the decision a written notice can be lifted; the case moves to the archive, for HR only.
+    expect((await dev("dev_age_case", { p_id: c.id, p_days: daysBetween(months(today, -6), today) })).error).toBeNull();
+    expect((await cases(HR)).find((x) => x.id === c.id)?.next).toEqual(["lifted"]);
+    expect(await step(TEACHER, c.id, "lifted", "")).toBe("not_authorised");
+    expect(await step(HR, c.id, "lifted", "")).toBeUndefined();
+    expect(await cases(TEACHER)).toEqual([]);
+    expect(await cases(TEACHER, true)).toEqual([]);
+    expect((await cases(HR, true)).map((x) => x.id)).toContain(c.id);
+    expect((await (await as(TEACHER)).from("hr_case_steps").select("id").eq("case_id", c.id)).data).toEqual([]);
+    expect((await (await as(HR)).rpc("record_signatures", { p_entity: "hr_case_steps", p_ids: ((await (await as(HR)).from("hr_case_steps").select("id").eq("case_id", c.id)).data ?? []).map((x) => x.id) })).data?.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("the Principal's written warning follows the same steps: receipt, complaint and lifting", async () => {
+    const three = await level3(TWO);
+    expect(await outcome(PRINCIPAL, three.id, "written_warning")).toBeUndefined();
+    const c = (await cases(TWO))[0];
+    expect(c).toMatchObject({ kind: "principal", decision: "written_warning", next: ["told"], lift_from: months(today, 6) });
+    expect((await cases(HEAD)).map((x) => x.id)).toContain(c.id); // the Principal and the Head of Office follow it
+    expect(await step(HR, c.id, "fault")).toBe("step_not_now");
+    expect(await receipt(TWO, c.id)).toBeUndefined();
+    expect((await cases(TWO))[0].next).toEqual(["complaint"]);
+  });
+
+  it("escalations count for six months: older ones leave the person's view and stay with HR", async () => {
+    await dev("dev_clear_follow_up");
+    await missed(TEACHER, 9);
+    const [first] = await warnings(TEACHER);
+    // One day short of six months: it still counts.
+    expect((await dev("dev_age_warning", { p_id: first.id, p_days: daysBetween(months(today, -6), today) - 1 })).error).toBeNull();
+    await missed(TEACHER, 8);
+    expect((await warnings(TEACHER))[0]).toMatchObject({ level: 2, earlier: 1 });
+    // Exactly six months: it no longer counts.
+    expect((await dev("dev_age_warning", { p_id: first.id, p_days: 1 })).error).toBeNull();
+    await missed(TEACHER, 7);
+    expect((await warnings(TEACHER)).map((w) => w.level)).toEqual([2, 2]);
+    expect((await warnings(HR, { p_archive: true })).map((w) => w.id)).toContain(first.id);
+    expect(await warnings(TEACHER, { p_archive: true })).toEqual([]);
+    const staffId = (await warnings(HR)).find((w) => w.mine === false && w.staff_en === "Test Teacher")!.staff_id;
+    const row = ((await (await as(HR)).rpc("hr_staff", {})).data ?? []).find((r) => r.staff_id === staffId)!;
+    expect(row).toMatchObject({ escalations: 2, top_level: 2, archived: 1 });
+    // Opening a record is logged; the archive is HR's only.
+    expect((await (await as(TEACHER)).rpc("open_staff_record", { p_staff: staffId })).error).toBeNull();
+    expect((await (await as(TEACHER)).rpc("open_staff_record", { p_staff: staffId, p_archive: true })).error?.message).toBe("not_authorised");
+    expect((await (await as(TWO)).rpc("open_staff_record", { p_staff: staffId })).error?.message).toBe("not_authorised");
+    expect((await (await as(HR)).rpc("open_staff_record", { p_staff: staffId, p_archive: true })).error).toBeNull();
+  });
+
+  it("HR reads no student data", async () => {
+    const hr = await as(HR);
+    for (const table of ["students", "guardians", "student_guardians", "student_enrolments", "attendance_entries", "late_arrivals", "parent_contacts", "followup_cases"] as const) {
+      const { data, error } = await hr.from(table).select("*").limit(1);
+      expect(error !== null || (data ?? []).length === 0, table).toBe(true);
+    }
+  });
+
+  it("the nightly job gives a past day the same duty levels as the control engine", async () => {
+    const building = setup!.buildings.find((b) => b.code === "B7")!;
+    // The first teaching day of a month before today, so no earlier late arrival of the month counts on either side.
+    const days = datesBetween(setup!.year.firstDay, addDays(today, -1)).filter((d) => isTeachingDay(d, setup!));
+    const day = [...days].reverse().find((d) => days.indexOf(d) === 0 || days[days.indexOf(d) - 1].slice(0, 7) !== d.slice(0, 7));
+    expect(day).toBeDefined();
+    const input = { date: day!, setup: setup!, building, absence: null, earlierLateArrivals: 0 };
+    const items = dutyLevels({ ...input, confirmations: [] });
+    expect(items.length).toBeGreaterThan(5);
+    // On time, a few minutes late, exactly at a level's time, just after it, or not at all.
+    const offsets = [-10, 3, 5, 6, null];
+    const confirmations = items.flatMap((i, n) => (offsets[n % 5] === null ? [] : [{ taskNo: i.taskNo, slot: i.slot, atMinutes: i.dueMinutes + offsets[n % 5]! }]));
+    const app = dutyLevels({ ...input, confirmations });
+    const { data, error } = await dev("dev_duty_day", { p_date: day, p_building: building.code, p_conf: confirmations.map((c) => ({ task: c.taskNo, slot: c.slot, at: c.atMinutes })) });
+    expect(error).toBeNull();
+    const sort = <T extends { taskNo: number; slot: string }>(rows: T[]) => [...rows].sort((a, b) => a.taskNo - b.taskNo || a.slot.localeCompare(b.slot));
+    expect(sort(data as typeof app)).toEqual(sort(app));
+    expect(app.some((d) => d.level >= 2)).toBe(true);
   });
 });

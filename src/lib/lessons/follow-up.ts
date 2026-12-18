@@ -39,7 +39,7 @@ export const countedLessons = (missed: MissedLesson[]) => new Set(missed.filter(
 export const WARNING_ISSUERS = ["HOD", "VICE_PRINCIPAL", "PRINCIPAL", "HR_HEAD"] as const;
 export type WarningIssuer = (typeof WARNING_ISSUERS)[number];
 
-/** The level of a new warning: one more than the warnings of the year that were not cancelled, at most 4 (HR). */
+/** The level of a new warning: one more than the earlier ones that still count and were not cancelled, at most 4 (HR). Which still count: counts() in src/lib/hr/rules.ts (ESC_MONTHS). */
 export const nextLevel = (earlierNotCancelled: number) => Math.min(4, earlierNotCancelled + 1);
 
 /**

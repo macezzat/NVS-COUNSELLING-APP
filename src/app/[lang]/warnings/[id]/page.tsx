@@ -244,7 +244,16 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
           </LeafCard>
         )}
 
-        {(w.hr_text || (w.acts_hr && open)) && (
+        {w.case_id && (
+          <LeafCard accent>
+            <h2 className="font-medium">{t.hr.caseTitle}</h2>
+            <Link href={`/${locale}/hr/cases/${w.case_id}`} className="mt-2 inline-block text-sm underline" data-testid="open-case">
+              {t.hr.openCase}
+            </Link>
+          </LeafCard>
+        )}
+
+        {(w.hr_text || (w.acts_hr && open && !w.case_id)) && (
           <LeafCard>
             <h2 className="font-medium">{d.hrTitle}</h2>
             {w.hr_text && (
@@ -253,7 +262,7 @@ async function WarningContent({ params, searchParams }: PageProps<"/[lang]/warni
               </p>
             )}
             {w.hr_at && <p className="mt-1 text-sm text-nvs-grey">{fill(d.writtenOn, { date: stampDate(w.hr_at) })}</p>}
-            {w.acts_hr && open && (
+            {w.acts_hr && open && !w.case_id && (
               <form action={recordHrAction} className="mt-3 space-y-3" data-testid="hr-form">
                 {hidden}
                 {area("text", d.hrText, w.hr_text)}

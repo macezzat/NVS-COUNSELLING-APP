@@ -223,6 +223,31 @@ export type Database = {
           { foreignKeyName: "duty_warnings_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
         ];
       };
+      late_duties: {
+        Row: { academic_year_id: string; building_code: string; covering: boolean; created_at: string; done_at: string | null; due_at: string; id: string; level: number; on_date: string; slot: string; staff_id: string; task_no: number };
+        Insert: { academic_year_id: string; building_code: string; covering?: boolean; created_at?: string; done_at?: string | null; due_at: string; id?: string; level: number; on_date: string; slot?: string; staff_id: string; task_no: number };
+        Update: { academic_year_id?: string; building_code?: string; covering?: boolean; created_at?: string; done_at?: string | null; due_at?: string; id?: string; level?: number; on_date?: string; slot?: string; staff_id?: string; task_no?: number };
+        Relationships: [
+          { foreignKeyName: "late_duties_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+        ];
+      };
+      hr_cases: {
+        Row: { academic_year_id: string; decision: string | null; id: string; kind: string; known_on: string; opened_at: string; staff_id: string; warning_id: string; withdrawn_at: string | null };
+        Insert: { academic_year_id: string; decision?: string | null; id?: string; kind: string; known_on: string; opened_at?: string; staff_id: string; warning_id: string; withdrawn_at?: string | null };
+        Update: { academic_year_id?: string; decision?: string | null; id?: string; kind?: string; known_on?: string; opened_at?: string; staff_id?: string; warning_id?: string; withdrawn_at?: string | null };
+        Relationships: [
+          { foreignKeyName: "hr_cases_staff_id_fkey"; columns: ["staff_id"]; isOneToOne: false; referencedRelation: "staff"; referencedColumns: ["id"] },
+          { foreignKeyName: "hr_cases_warning_id_fkey"; columns: ["warning_id"]; isOneToOne: true; referencedRelation: "duty_warnings"; referencedColumns: ["id"] },
+        ];
+      };
+      hr_case_steps: {
+        Row: { at: string; body: string; by_id: string | null; case_id: string; detail: Json; id: string; on_date: string; step: string };
+        Insert: { at?: string; body?: string; by_id?: string | null; case_id: string; detail?: Json; id?: string; on_date: string; step: string };
+        Update: { at?: string; body?: string; by_id?: string | null; case_id?: string; detail?: Json; id?: string; on_date?: string; step?: string };
+        Relationships: [
+          { foreignKeyName: "hr_case_steps_case_id_fkey"; columns: ["case_id"]; isOneToOne: false; referencedRelation: "hr_cases"; referencedColumns: ["id"] },
+        ];
+      };
       followup_actions: {
         Row: { id: string; case_id: string; kind: string; note: string | null; added_at: string; added_by: string | null };
         Insert: { id?: string; case_id: string; kind: string; note?: string | null; added_at?: string; added_by?: string | null };
@@ -678,7 +703,7 @@ export type Database = {
         }[];
       };
       warning_list: {
-        Args: { p_id?: string };
+        Args: { p_id?: string; p_staff?: string; p_archive?: boolean };
         Returns: {
           id: string; staff_id: string; staff_en: string; staff_ar: string; mine: boolean; department_code: string; department_en: string; department_ar: string;
           level: number; week_start: string; lessons: number; issued_at: string; issuer_role: string; issuer_en: string | null; issuer_ar: string | null;
@@ -686,6 +711,7 @@ export type Database = {
           outcome: string | null; outcome_text: string | null; outcome_at: string | null; outcome_en: string | null; outcome_ar: string | null;
           hr_text: string | null; hr_at: string | null;
           cancelled_at: string | null; cancel_reason: string | null; cancelled_en: string | null; cancelled_ar: string | null; earlier: number; now_excused: number;
+          is_current: boolean; case_id: string | null;
         }[];
       };
       warning_lessons: {
@@ -695,6 +721,29 @@ export type Database = {
           filled_at: string | null; late_reason: string | null; excused: boolean;
         }[];
       };
+      hr_case_list: {
+        Args: { p_id?: string; p_staff?: string; p_archive?: boolean };
+        Returns: {
+          id: string; staff_id: string; staff_en: string; staff_ar: string; mine: boolean; acts: boolean; warning_id: string; level: number; week_start: string;
+          issued_at: string; kind: string; known_on: string; opened_at: string; decision: string | null; withdrawn_at: string | null; archived: boolean;
+          start_by: string | null; decide_by: string | null; complaint_by: string | null; lift_from: string | null; next: string[]; steps: Json;
+        }[];
+      };
+      hr_step: { Args: { p_case: string; p_step: string; p_body?: string; p_detail?: Json; p_on?: string }; Returns: undefined };
+      acknowledge_hr_case: { Args: { p_case: string; p_language: string }; Returns: undefined };
+      hr_staff: {
+        Args: Record<string, never>;
+        Returns: {
+          staff_id: string; name_en: string; name_ar: string; active: boolean; posts_en: string | null; posts_ar: string | null; escalations: number;
+          top_level: number | null; late_duties: number; open_cases: number; archived: number;
+        }[];
+      };
+      open_staff_record: { Args: { p_staff: string; p_archive?: boolean }; Returns: undefined };
+      duty_levels: {
+        Args: { p_date: string; p_building: string };
+        Returns: { task_no: number; slot: string; due_minutes: number; done_minutes: number | null; level: number }[];
+      };
+      hr_complaint_due: { Args: { p_told: string }; Returns: string | null };
       reply_warning: { Args: { p_id: string; p_text: string }; Returns: undefined };
       record_warning_outcome: { Args: { p_id: string; p_outcome: string; p_text: string }; Returns: undefined };
       record_hr_action: { Args: { p_id: string; p_text: string }; Returns: undefined };

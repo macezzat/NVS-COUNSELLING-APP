@@ -90,8 +90,9 @@ test("the meeting with the Principal, the referral to HR and the printed warning
   await missed("teacher@nvs-dev.test", 4, 3);
   await signIn(page, USERS.hrHead);
   await menu(page, "Staff warnings");
-  await expect(byTestId(page, "warning")).toHaveCount(1);
-  await expect(byTestId(page, "warning")).toContainText("Level 3");
+  // HR keeps every level of every member of staff (decision of 16 Dec 2026).
+  await expect(byTestId(page, "warning")).toHaveCount(3);
+  await expect(byTestId(page, "warning").first()).toContainText("Level 3");
 
   await switchTo(page, USERS.principal);
   await page.goto("/en/warnings");
@@ -118,10 +119,69 @@ test("the meeting with the Principal, the referral to HR and the printed warning
 
   await switchTo(page, USERS.hrHead);
   await page.goto("/en/alerts");
+  // The referral opened an HR case: HR works there, step by step.
   await byTestId(page, "notice-warning_hr").getByRole("link", { name: "Open" }).click();
-  await byTestId(page, "hr-form").getByRole("textbox").fill("Invented action");
-  await visible(page.getByRole("button", { name: "Save" })).click();
-  await expect(byTestId(page, "warning-state")).toHaveText("Closed");
+  await expect(byTestId(page, "hr-form")).toHaveCount(0);
+  await byTestId(page, "open-case").click();
+  await expect(byTestId(page, "case-state")).toHaveText("Next: The fault in writing");
+  await byTestId(page, "step-fault").getByLabel("Text").fill(`Invented fault ${RUN}`);
+  await byTestId(page, "step-fault").getByRole("button", { name: "Save" }).click();
+  await expect(byTestId(page, "flash")).toHaveText("Saved.");
+  await expect(byTestId(page, "case-state")).toHaveText("Next: The staff member's answer / Hearing and minutes");
+});
+
+test("the HR stage: hearing and decision, the staff member's receipt, the record and its printout", async ({ page }) => {
+  test.setTimeout(240_000);
+  await signIn(page, USERS.hrHead);
+  await menu(page, "Staff records");
+  await visible(page.getByLabel("Search by name")).fill(USERS.teacher);
+  await visible(page.getByRole("button", { name: "Search" })).click();
+  await byTestId(page, "hr-staff").getByRole("link", { name: USERS.teacher, exact: true }).click();
+  await expect(byTestId(page, "record-escalations")).toContainText("Level 3");
+  await byTestId(page, "record-cases").getByRole("link", { name: "Open the case" }).click();
+
+  await byTestId(page, "step-hearing").getByLabel("Text").fill(`Invented minutes ${RUN}`);
+  await byTestId(page, "step-hearing").getByRole("button", { name: "Save" }).click();
+  await expect(byTestId(page, "flash")).toHaveText("Saved.");
+  // A refused save keeps what was chosen and typed.
+  const decision = byTestId(page, "step-decision");
+  await decision.getByLabel("Decision").selectOption("Written notice");
+  await decision.getByLabel("Text").fill(" ");
+  await decision.getByRole("button", { name: "Save" }).click();
+  await expect(byTestId(page, "step-error")).toHaveText("Write the text first.");
+  await expect(decision.getByLabel("Decision")).toHaveValue("written_notice");
+  await decision.getByLabel("Text").fill(`Invented reasons ${RUN}`);
+  await decision.getByRole("button", { name: "Save" }).click();
+  await expect(byTestId(page, "case-state")).toHaveText("Next: Told of the decision");
+  await expect(byTestId(page, "case-dates")).toContainText("Can be lifted from");
+
+  await switchTo(page, USERS.teacher);
+  await page.goto("/en/alerts");
+  const notice = byTestId(page, "notice-hr_decision");
+  await expect(notice.getByRole("button", { name: "Acknowledge" })).toHaveCount(0);
+  await notice.getByRole("link", { name: "Open" }).click();
+  await expect(byTestId(page, "case-steps")).toContainText(`Invented reasons ${RUN}`);
+  await byTestId(page, "case-receipt").getByRole("button", { name: "Confirm receipt" }).click();
+  await expect(byTestId(page, "case-state")).toHaveText("Next: Complaint");
+  await expect(byTestId(page, "case-dates")).toContainText("Complaint possible until");
+  await page.goto("/en/alerts");
+  await expect(notice).toHaveCount(0);
+
+  await menu(page, "My record");
+  await expect(byTestId(page, "record-cases")).toContainText("Written notice");
+  await expect(byTestId(page, "open-archive")).toHaveCount(0);
+  const own = page.url();
+  await page.goto(`${own}/archive`);
+  await expect(visible(page.getByText("This record was not found or is not open to you."))).toBeVisible();
+  await page.goto("/en/hr");
+  await expect(visible(page.getByText("This record was not found or is not open to you."))).toBeVisible();
+  await page.goto(`${own}/print`);
+  await expect(byTestId(page, "print-record")).toContainText("سجل الموظف");
+  await expect(byTestId(page, "print-record")).toContainText(`Invented minutes ${RUN}`);
+  await expect(byTestId(page, "print-record").getByTestId("signature").first()).toBeVisible();
+  await page.goto(own.replace("/en/", "/ar/"));
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(byTestId(page, "record-cases")).toContainText("لفت نظر كتابي");
 });
 
 test("lateness marks: both the head of department and the vice principal decide", async ({ page }) => {

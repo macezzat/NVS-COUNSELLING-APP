@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
 import { button, buttonLight, input } from "@/components/attendance/text";
 import { fill } from "@/components/control/text";
 import { checkCalendars, proposeMeeting, type Plan } from "@/app/[lang]/meetings/actions";
@@ -28,6 +28,13 @@ export function MeetingForm({ m, lang, me, people, groups, weekdays, today, warn
   m: MeetingStrings; lang: string; me: string; people: Person[]; groups: Group[]; weekdays: string[]; today: string; warning?: string; about?: string; note: string;
 }) {
   const [error, send, sending] = useActionState(proposeMeeting, null);
+  // Sent with onSubmit, not `action`: React resets a form after an action, and the selects would then show
+  // their first choice again although the fields above still hold what was chosen.
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    startTransition(() => send(data));
+  };
   const [chosen, setChosen] = useState<Record<string, boolean>>(about ? { [about]: true } : {});
   const [search, setSearch] = useState("");
   const [v, setV] = useState({ subject: "", notes: "", place: "", date: "", time: "", minutes: 30 });
@@ -76,7 +83,7 @@ export function MeetingForm({ m, lang, me, people, groups, weekdays, today, warn
   const someBusy = !!v.date && !!v.time && Object.values(plan.states).includes("busy");
 
   return (
-    <form action={send} className="space-y-5" data-testid="meeting-form">
+    <form onSubmit={submit} className="space-y-5" data-testid="meeting-form">
       <input type="hidden" name="lang" value={lang} />
       {warning && <input type="hidden" name="warning" value={warning} />}
       {required.map((id) => (

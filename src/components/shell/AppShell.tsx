@@ -37,6 +37,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   if (duty.missed) items.push({ href: `/${locale}/lessons/missed`, label: t.nav.missedLessons });
   if (duty.marks) items.push({ href: `/${locale}/lessons/marks`, label: t.nav.latenessMarks });
   if (duty.warnings) items.push({ href: `/${locale}/warnings`, label: t.nav.warnings });
+  if (can(user, "warnings.hr")) items.push({ href: `/${locale}/hr`, label: t.nav.hrRecords });
   if (buildingsFor(user, "attendance.take").length > 0 || (await onGateDuty(user))) items.push({ href: `/${locale}/late`, label: t.nav.late });
   if (buildingsFor(user, "contacts.read").length > 0) {
     items.push({ href: `/${locale}/calls`, label: t.nav.calls }, { href: `/${locale}/contacts`, label: t.nav.contacts }, { href: `/${locale}/followup`, label: t.nav.followup });
@@ -53,7 +54,7 @@ export async function AppShell({ user, children }: { user: CurrentUser; children
   if (can(user, "students.manage")) items.push({ href: `/${locale}/admin/students`, label: t.nav.studentImport });
   if (can(user, "timetable.manage")) items.push({ href: `/${locale}/admin/timetable`, label: t.nav.timetable });
   if (can(user, "staff.manage") || can(user, "warnings.hr")) items.push({ href: `/${locale}/admin/signatures`, label: t.nav.signatures });
-  items.push({ href: `/${locale}/signature`, label: t.nav.mySignature });
+  items.push({ href: `/${locale}/hr/${user.id}`, label: t.nav.myRecord }, { href: `/${locale}/signature`, label: t.nav.mySignature });
   items.push({ href: `/${locale}/print-preview`, label: t.nav.printPreview });
 
   const switchClass = "rounded-full border border-white/60 px-4 py-1 text-sm text-white hover:bg-white/10";

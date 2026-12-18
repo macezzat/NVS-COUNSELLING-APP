@@ -37,12 +37,16 @@ export function noticeText(d: DutyStrings, n: Notice, ar: boolean): string {
 }
 
 /** Notices closed by what the person does on their page (confirming receipt, answering), not by a button. */
-export const needsAnswer = (n: Notice) => ["warning", "meeting_request", "meeting_moved", "meeting_reminder", "meeting_final"].includes(n.kind);
+export const needsAnswer = (n: Notice) =>
+  ["warning", "meeting_request", "meeting_moved", "meeting_reminder", "meeting_final"].includes(n.kind) ||
+  // A penalty is closed by confirming receipt; "no penalty" needs none.
+  (n.kind === "hr_decision" && (n.data as { decision?: string } | null)?.decision !== "none");
 
 /** Where a notice leads. */
 export function noticePath(locale: string, n: Notice): string {
   const data = (n.data ?? {}) as Record<string, string | undefined>;
   if (n.kind.startsWith("warning")) return `/${locale}/warnings/${data.warning}`;
+  if (n.kind.startsWith("hr_")) return `/${locale}/hr/cases/${data.case}`;
   if (n.kind.startsWith("meeting")) return `/${locale}/meetings/${data.meeting}`;
   if (n.kind === "deductions") return `/${locale}/lessons/marks`;
   if (n.kind === "uncovered") return `/${locale}/admin/teacher-absences?date=${data.date}`;
